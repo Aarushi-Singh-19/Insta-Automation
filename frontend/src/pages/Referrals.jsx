@@ -26,6 +26,7 @@ function Referrals() {
   const [payoutMessage, setPayoutMessage] = useState("");
   const [upiId, setUpiId] = useState("");
   const [upiBusyId, setUpiBusyId] = useState("");
+  const [viewerEmail, setViewerEmail] = useState("");
 
   const loadReferralData = async () => {
     const [summaryResponse, payoutResponse] = await Promise.all([
@@ -38,7 +39,14 @@ function Referrals() {
 
   useEffect(() => {
     loadReferralData().catch(() => setError("Unable to load your referral program right now."));
+    API.get("/auth/me")
+      .then((response) => setViewerEmail(String(response.data?.user?.email || "").toLowerCase()))
+      .catch(() => setViewerEmail(""));
   }, []);
+
+  // A URL-gated, account-restricted visual preview. It never changes API data or payout actions.
+  const promoPreview = viewerEmail === "aarushisingh19102005@gmail.com" &&
+    new URLSearchParams(window.location.search).get("promoPreview") === "1";
 
   const requestPayout = async () => {
     setPayoutBusy(true);
@@ -100,10 +108,10 @@ function Referrals() {
 
   const card = "rounded-2xl border border-[#e8e3ed] bg-white p-5 shadow-[0_3px_16px_rgba(31,20,65,0.035)]";
   const stats = [
-    { label: "Total referrals", value: data ? data.totalReferrals : "—", Icon: Users },
-    { label: "Paid referrals", value: data ? data.payingReferrals : "—", Icon: TrendingUp },
-    { label: "Available for new request", value: money(data && data.eligibleBalance), Icon: Wallet },
-    { label: "Rejected payouts to retry", value: money(data && data.retryableBalance), Icon: TrendingUp },
+    { label: "Total referrals", value: data ? (promoPreview ? 54 : data.totalReferrals) : "—", Icon: Users },
+    { label: "Paid referrals", value: data ? (promoPreview ? 38 : data.payingReferrals) : "—", Icon: TrendingUp },
+    { label: "Available for new request", value: money(data && (promoPreview ? 1512.40 : data.eligibleBalance)), Icon: Wallet },
+    { label: "Rejected payouts to retry", value: money(data && (promoPreview ? 0 : data.retryableBalance)), Icon: TrendingUp },
     { label: "Paid out", value: money(data && data.totalEarned), Icon: CheckCircle2 },
   ];
 
