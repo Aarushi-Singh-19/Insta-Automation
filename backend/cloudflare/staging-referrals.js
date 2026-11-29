@@ -18,7 +18,9 @@ async function deliverPayoutEmailOutbox({ db, env, fetchImpl = fetch, limit = 10
     try {
       const owner = await db.collection("users").findOne({ _id: message.referrerId }, { projection: { email: 1, name: 1 } });
       const to = String(owner?.email || "").trim();
-      if (!to || !env?.RESEND_API_KEY || !env?.EMAIL_FROM) continue;
+      const apiKey = env?.PRODUCTION_RESEND_API_KEY || env?.RESEND_API_KEY;
+      const from = env?.PRODUCTION_EMAIL_FROM || env?.EMAIL_FROM;
+      if (!to || !apiKey || !from) continue;
       const amount = formatInr(message.amount);
       const payoutId = String(message.payoutId || "");
       const details = [
@@ -39,11 +41,12 @@ async function deliverPayoutEmailOutbox({ db, env, fetchImpl = fetch, limit = 10
       const response = await fetchImpl("https://api.resend.com/emails", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
           "Idempotency-Key": `triggerdm-referral-payout-${message._id}`,
         },
-        body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: content.subject, html }),
+        body: JSON.stringify({ from, to: [to], subject: content.subject, html }),
+        signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
         console.error("Referral payout email provider rejected message", response.status);
@@ -126,6 +129,8 @@ export async function payoutRequests({ env, MongoClient, userId, method, body, a
       if (!env.ADMIN_EMAIL || String(actor?.email || "").trim().toLowerCase() !== String(env.ADMIN_EMAIL).trim().toLowerCase()) return failure(403, "Forbidden");
     }
     if (method === "GET") {
+      // Retry previously queued notifications whenever the payout dashboard is opened.
+      await deliverPayoutEmailOutbox({ db, env, fetchImpl, limit: 10 });
       const docs = await requests.find(admin ? {} : { referrerId: id }).sort({ requestedAt: -1 }).toArray();
       if (admin) {
         const owners = await db.collection("users").find({ _id: { $in: docs.map(d => d.referrerId) } }, { projection: { name: 1, email: 1 } }).toArray();
