@@ -57,10 +57,10 @@ export async function referralSummary({ env, MongoClient, userId }) {
     const sum = states => round(earnings.filter(e => states.includes(e.status)).reduce((n,e) => n + Number(e.commissionAmount || 0),0));
     const eligibleBalance = sum(["eligible"]);
     return success({ referralCode: user.referralCode, referralLink: "https://triggerdm.in/signup?ref=" + encodeURIComponent(user.referralCode),
-      commissionRate: 20, subscriptionPrice: 199, commissionPerPayment: 39.8, minimumPayout: 199,
+      commissionRate: 20, subscriptionPrice: 199, commissionPerPayment: 39.8,
       totalReferrals: referrals.length, payingReferrals: referrals.filter(u => u.subscriptionStatus === "active").length,
       totalEarned: sum(["paid"]), eligibleBalance, pendingBalance: sum(["requested"]),
-      canRequestPayout: eligibleBalance >= 199,
+      canRequestPayout: eligibleBalance > 0,
       referrals,
       earnings: earnings.map(e => ({ id: e._id, grossAmount: e.grossAmount, commissionAmount: e.commissionAmount, status: e.status, createdAt: e.createdAt, paidAt: e.paidAt })) });
   });
@@ -91,7 +91,7 @@ export async function payoutRequests({ env, MongoClient, userId, method, body, a
         if (!admin && method === "POST") {
           const available = await earnings.find({ referrerId: id, status: "eligible", commissionAmount: { $gt: 0 } }, { session }).toArray();
           const amount = round(available.reduce((n,e) => n + e.commissionAmount, 0));
-          if (amount < 199) { result = failure(400, "You need at least ₹199 in eligible earnings to request a payout."); return; }
+          if (amount <= 0 || available.length === 0) { result = failure(400, "You do not have any eligible earnings available to request."); return; }
           const earningIds = available.map(e => e._id);
           const reserved = await earnings.updateMany({ _id: { $in: earningIds }, referrerId: id, status: "eligible", commissionAmount: { $gt: 0 } }, { $set: { status: "requested", updatedAt: new Date() } }, { session });
           if (reserved.modifiedCount !== earningIds.length) throw new Error("RESERVATION_CONFLICT");
