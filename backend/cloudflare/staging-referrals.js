@@ -8,6 +8,54 @@ const failure = (status, message) => ({ status, data: { success: false, message 
 const normalizeUpiId = value => typeof value === "string" ? value.trim().toLowerCase() : "";
 export const isValidReferralUpiId = value => /^[a-z0-9._-]{2,256}@[a-z0-9.-]{2,64}$/i.test(normalizeUpiId(value));
 const success = (data, status = 200) => ({ status, data: { success: true, ...data } });
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+const formatInr = value => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(Number(value) || 0);
+
+async function deliverPayoutEmailOutbox({ db, env, fetchImpl = fetch, limit = 10 }) {
+  const outbox = db.collection("referralpayoutemailoutbox");
+  const pending = await outbox.find({ status: "pending" }).sort({ createdAt: 1 }).limit(limit).toArray();
+  for (const message of pending) {
+    try {
+      const owner = await db.collection("users").findOne({ _id: message.referrerId }, { projection: { email: 1, name: 1 } });
+      const to = String(owner?.email || "").trim();
+      if (!to || !env?.RESEND_API_KEY || !env?.EMAIL_FROM) continue;
+      const amount = formatInr(message.amount);
+      const payoutId = String(message.payoutId || "");
+      const details = [
+        ["Amount", amount],
+        ["UPI ID", message.upiId || "Not provided"],
+        ...(message.transferReference ? [["Transfer reference", message.transferReference]] : []),
+        ["Payout request", payoutId],
+      ].map(([label, value]) => `<tr><td style="padding:8px 12px;color:#6b7280">${escapeHtml(label)}</td><td style="padding:8px 12px;font-weight:600">${escapeHtml(value)}</td></tr>`).join("");
+      const content = message.event === "approved"
+        ? { subject: "Your TriggerDM referral payout was approved", heading: "Payout approved", intro: "Your referral payout request has been approved. The bank/UPI transfer is still pending; we will email you again once it is marked as paid." }
+        : message.event === "rejected"
+          ? { subject: "Update on your TriggerDM referral payout", heading: "Payout request not approved", intro: "Your referral payout request was rejected. The reserved referral earnings have been released back to your eligible balance." }
+          : { subject: "Your TriggerDM referral payout is complete", heading: "Payout marked as paid", intro: "Your referral payout has been marked as paid by the TriggerDM team. Please check the UPI account shown below." };
+      const note = message.event === "rejected" && message.adminNote
+        ? `<p><strong>Reason:</strong> ${escapeHtml(message.adminNote)}</p>`
+        : "";
+      const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#1f2937"><h1 style="color:#7c3aed">${content.heading}</h1><p>Hi ${escapeHtml(owner?.name || "there")},</p><p>${content.intro}</p><table style="border-collapse:collapse;width:100%;background:#f9fafb">${details}</table>${note}<p style="margin-top:24px">You can review your referral activity in your <a href="https://triggerdm.in/dashboard">TriggerDM dashboard</a>.</p><p>— The TriggerDM team</p></div>`;
+      const response = await fetchImpl("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": `triggerdm-referral-payout-${message._id}`,
+        },
+        body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: content.subject, html }),
+      });
+      if (!response.ok) {
+        console.error("Referral payout email provider rejected message", response.status);
+        continue;
+      }
+      await outbox.updateOne({ _id: message._id, status: "pending" }, { $set: { status: "sent", sentAt: new Date(), recipient: to } });
+    } catch (error) {
+      // Notification delivery is deliberately isolated from the committed payout transaction.
+      console.error("Referral payout email delivery failed", error?.name || "Error");
+    }
+  }
+}
 export function referralsEnabled(env) {
   return env?.TRIGGERDM_RUNTIME === "production"
     ? env.ENABLE_PRODUCTION_REFERRALS === "true" && env.ENABLE_PRODUCTION_FINANCIAL_OWNERSHIP === "true"
@@ -67,7 +115,7 @@ export async function referralSummary({ env, MongoClient, userId }) {
       earnings: earnings.map(e => ({ id: e._id, grossAmount: e.grossAmount, commissionAmount: e.commissionAmount, status: e.status, createdAt: e.createdAt, paidAt: e.paidAt })) });
   });
 }
-export async function payoutRequests({ env, MongoClient, userId, method, body, admin = false, payoutId = null }) {
+export async function payoutRequests({ env, MongoClient, userId, method, body, admin = false, payoutId = null, fetchImpl = fetch }) {
   return withReferralDb({ env, MongoClient }, async (db, client) => {
     const id = oid(userId);
     if (!id) return failure(401, "Unauthorized");
@@ -142,8 +190,28 @@ export async function payoutRequests({ env, MongoClient, userId, method, body, a
           Object.assign(changes, { status: "paid", completedAt: now, transferReference: reference });
         }
         await requests.updateOne({ _id: payout._id, status: payout.status }, { $set: changes }, { session });
+        await db.collection("referralpayoutemailoutbox").updateOne(
+          { _id: `${String(payout._id)}:${action}` },
+          { $setOnInsert: {
+            _id: `${String(payout._id)}:${action}`,
+            referrerId: payout.referrerId,
+            payoutId: String(payout._id),
+            event: action === "paid" ? "paid" : action === "reject" ? "rejected" : "approved",
+            amount: payout.amount,
+            currency: payout.currency || "INR",
+            upiId: payout.upiId || null,
+            adminNote: changes.adminNote || null,
+            transferReference: changes.transferReference || null,
+            status: "pending",
+            createdAt: now,
+          } },
+          { upsert: true, session }
+        );
         result = success({ request: { ...payout, ...changes } });
       });
+      // The payout transaction has committed before any email provider call.
+      // Pending outbox rows remain retryable if Resend is unavailable.
+      if (result?.data?.success) await deliverPayoutEmailOutbox({ db, env, fetchImpl, limit: 10 });
       return result;
     } catch { return failure(503, "Payout operation could not be completed safely"); }
     finally { await session.endSession(); }
