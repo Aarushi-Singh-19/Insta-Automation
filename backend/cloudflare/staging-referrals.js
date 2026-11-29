@@ -93,9 +93,13 @@ export async function referralSummary({ env, MongoClient, userId }) {
       }
     }
     if (!user?.referralCode) return failure(503, "Referral code unavailable");
-    const [referredUsers, earnings] = await Promise.all([
+    const [referredUsers, earnings, rejectedRequests] = await Promise.all([
       users.find({ referredBy: id }, { projection: { name: 1, createdAt: 1, subscriptionStatus: 1, currentPlan: 1, planEndDate: 1 } }).sort({ createdAt: -1 }).toArray(),
-      db.collection("referralearnings").find({ referrerId: id }).sort({ createdAt: -1 }).toArray()
+      db.collection("referralearnings").find({ referrerId: id }).sort({ createdAt: -1 }).toArray(),
+      db.collection("referralpayoutrequests").find(
+        { referrerId: id, status: "rejected", earningIds: { $exists: true, $ne: [] } },
+        { projection: { earningIds: 1 } }
+      ).toArray()
     ]);
     const now = Date.now();
     const referrals = referredUsers.map(({ _id, name, createdAt, subscriptionStatus, currentPlan, planEndDate }) => ({
@@ -108,11 +112,18 @@ export async function referralSummary({ env, MongoClient, userId }) {
       currentPlan,
     }));
     const sum = states => round(earnings.filter(e => states.includes(e.status)).reduce((n,e) => n + Number(e.commissionAmount || 0),0));
-    const eligibleBalance = sum(["eligible"]);
+    const rejectedEarningIds = new Set(rejectedRequests.flatMap(request => request.earningIds || []).map(String));
+    const eligibleEarnings = earnings.filter(e => e.status === "eligible");
+    const retryableBalance = round(eligibleEarnings
+      .filter(e => rejectedEarningIds.has(String(e._id)))
+      .reduce((n, e) => n + Number(e.commissionAmount || 0), 0));
+    const eligibleBalance = round(eligibleEarnings
+      .filter(e => !rejectedEarningIds.has(String(e._id)))
+      .reduce((n, e) => n + Number(e.commissionAmount || 0), 0));
     return success({ referralCode: user.referralCode, referralLink: "https://triggerdm.in/signup?ref=" + encodeURIComponent(user.referralCode),
       commissionRate: 20, subscriptionPrice: 199, commissionPerPayment: 39.8,
       totalReferrals: referrals.length, payingReferrals: referrals.filter(u => u.subscriptionStatus === "active").length,
-      totalEarned: sum(["paid"]), eligibleBalance, pendingBalance: sum(["requested"]),
+      totalEarned: sum(["paid"]), eligibleBalance, retryableBalance, pendingBalance: sum(["requested"]),
       canRequestPayout: eligibleBalance > 0,
       referrals,
       earnings: earnings.map(e => ({ id: e._id, grossAmount: e.grossAmount, commissionAmount: e.commissionAmount, status: e.status, createdAt: e.createdAt, paidAt: e.paidAt })) });
