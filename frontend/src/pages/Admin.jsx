@@ -201,7 +201,7 @@ function Admin() {
               <thead className="bg-slate-50 text-left text-slate-500"><tr><th className="px-5 py-3">Creator</th><th className="px-5 py-3">Amount</th><th className="px-5 py-3">Requested</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Transfer reference / actions</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {payoutRequests.map((request) => <tr key={request._id}>
-                  <td className="px-5 py-4"><div className="font-medium">{request.referrerId?.name || "Creator"}</div><div className="text-slate-500">{request.referrerId?.email || "—"}</div></td>
+                  <td className="px-5 py-4"><div className="font-medium">{request.referrerId?.name || "Creator"}</div><div className="text-slate-500">{request.referrerId?.email || "—"}</div><div className="mt-1 text-xs font-medium text-slate-700">UPI: {request.upiId || "Not provided"}</div></td>
                   <td className="px-5 py-4 font-semibold">{formatCurrency(Math.round((Number(request.amount) || 0) * 100))}</td>
                   <td className="px-5 py-4 whitespace-nowrap">{request.requestedAt ? new Date(request.requestedAt).toLocaleDateString("en-IN") : "—"}</td>
                   <td className="px-5 py-4 capitalize">{request.status}</td>

@@ -5,6 +5,8 @@ import { validateStagingMongoConfig } from "./staging-mongodb.js";
 const oid = id => /^[0-9a-f]{24}$/i.test(String(id || "")) ? new ObjectId(String(id)) : null;
 const round = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const failure = (status, message) => ({ status, data: { success: false, message } });
+const normalizeUpiId = value => typeof value === "string" ? value.trim().toLowerCase() : "";
+export const isValidReferralUpiId = value => /^[a-z0-9._-]{2,256}@[a-z0-9.-]{2,64}$/i.test(normalizeUpiId(value));
 const success = (data, status = 200) => ({ status, data: { success: true, ...data } });
 export function referralsEnabled(env) {
   return env?.TRIGGERDM_RUNTIME === "production"
@@ -89,15 +91,27 @@ export async function payoutRequests({ env, MongoClient, userId, method, body, a
       let result;
       await session.withTransaction(async () => {
         if (!admin && method === "POST") {
+          const upiId = normalizeUpiId(body?.upiId);
+          if (!isValidReferralUpiId(upiId)) { result = failure(400, "Enter a valid UPI ID before requesting a payout."); return; }
           const available = await earnings.find({ referrerId: id, status: "eligible", commissionAmount: { $gt: 0 } }, { session }).toArray();
           const amount = round(available.reduce((n,e) => n + e.commissionAmount, 0));
           if (amount <= 0 || available.length === 0) { result = failure(400, "You do not have any eligible earnings available to request."); return; }
           const earningIds = available.map(e => e._id);
           const reserved = await earnings.updateMany({ _id: { $in: earningIds }, referrerId: id, status: "eligible", commissionAmount: { $gt: 0 } }, { $set: { status: "requested", updatedAt: new Date() } }, { session });
           if (reserved.modifiedCount !== earningIds.length) throw new Error("RESERVATION_CONFLICT");
-          const doc = { _id: new ObjectId(), referrerId: id, earningIds, amount, currency: "INR", status: "requested", requestedAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+          const doc = { _id: new ObjectId(), referrerId: id, earningIds, amount, currency: "INR", upiId, status: "requested", requestedAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
           await requests.insertOne(doc, { session });
           result = success({ request: doc }, 201);
+          return;
+        }
+        if (!admin && method === "PATCH" && oid(payoutId)) {
+          const upiId = normalizeUpiId(body?.upiId);
+          if (!isValidReferralUpiId(upiId)) { result = failure(400, "Enter a valid UPI ID."); return; }
+          const payout = await requests.findOne({ _id: oid(payoutId), referrerId: id }, { session });
+          if (!payout) { result = failure(404, "Payout request not found."); return; }
+          if (payout.status !== "requested") { result = failure(409, "UPI details can only be added while the request is awaiting review."); return; }
+          await requests.updateOne({ _id: payout._id, referrerId: id, status: "requested" }, { $set: { upiId, upiUpdatedAt: new Date(), updatedAt: new Date() } }, { session });
+          result = success({ request: { ...payout, upiId } });
           return;
         }
         if (!admin || method !== "PATCH" || !oid(payoutId)) { result = failure(400, "Invalid request"); return; }

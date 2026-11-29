@@ -24,6 +24,8 @@ function Referrals() {
   const [payoutRequests, setPayoutRequests] = useState([]);
   const [payoutBusy, setPayoutBusy] = useState(false);
   const [payoutMessage, setPayoutMessage] = useState("");
+  const [upiId, setUpiId] = useState("");
+  const [upiBusyId, setUpiBusyId] = useState("");
 
   const loadReferralData = async () => {
     const [summaryResponse, payoutResponse] = await Promise.all([
@@ -42,14 +44,28 @@ function Referrals() {
     setPayoutBusy(true);
     setPayoutMessage("");
     try {
-      const response = await API.post("/referrals/payouts/requests");
+      const response = await API.post("/referrals/payouts/requests", { upiId: upiId.trim() });
       await loadReferralData();
+      setUpiId("");
       setPayoutMessage(`Payout request submitted for ${money(response.data.request.amount)}. It will be reviewed by the TriggerDM team.`);
     } catch (requestError) {
       setPayoutMessage(requestError.response?.data?.message || "Unable to submit your payout request. Please try again.");
     } finally {
       setPayoutBusy(false);
     }
+  };
+
+  const savePayoutUpi = async (requestId) => {
+    setUpiBusyId(requestId);
+    setPayoutMessage("");
+    try {
+      await API.patch(`/referrals/payouts/requests/${requestId}`, { upiId: upiId.trim() });
+      await loadReferralData();
+      setUpiId("");
+      setPayoutMessage("UPI ID saved to your pending payout request.");
+    } catch (requestError) {
+      setPayoutMessage(requestError.response?.data?.message || "Unable to save your UPI ID. Please try again.");
+    } finally { setUpiBusyId(""); }
   };
 
   const copyLink = async () => {
@@ -88,8 +104,11 @@ function Referrals() {
             <h2 className="text-lg font-bold text-[#191724]">Request payout</h2>
             <p className="mt-1 text-sm text-[#777280]">Request your eligible referral earnings at any amount. No minimum balance required.</p>
             <p className="mt-3 text-sm font-semibold text-[#393545]">Available to request: {money(data && data.eligibleBalance)}</p>
+            <label className="mt-4 block text-sm font-medium text-[#393545]" htmlFor="payout-upi">Your UPI ID</label>
+            <input id="payout-upi" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="yourname@bank" autoComplete="off" className="mt-2 w-full max-w-md rounded-xl border border-[#ded8e8] bg-white px-4 py-3 text-sm outline-none focus:border-[#7655db]" />
+            <p className="mt-1 text-xs text-[#777280]">Enter the UPI ID where you want to receive your referral payout.</p>
           </div>
-          <button type="button" onClick={requestPayout} disabled={!data || Number(data.eligibleBalance) <= 0 || payoutBusy} className="inline-flex items-center justify-center rounded-xl bg-[#7655db] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#6544cc] disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={requestPayout} disabled={!data || Number(data.eligibleBalance) <= 0 || payoutBusy || !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9.-]{2,64}$/.test(upiId.trim())} className="inline-flex items-center justify-center rounded-xl bg-[#7655db] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#6544cc] disabled:cursor-not-allowed disabled:opacity-50">
             {payoutBusy ? "Submitting…" : "Request payout"}
           </button>
         </div>
@@ -97,7 +116,7 @@ function Referrals() {
         {payoutMessage && <p role="status" className="mt-3 rounded-xl bg-[#f7f4ff] p-3 text-sm text-[#51466f]">{payoutMessage}</p>}
         <div className="mt-5 border-t border-[#f0edf3] pt-4">
           <h3 className="font-semibold text-[#191724]">Payout request history</h3>
-          {!payoutRequests.length ? <p className="mt-3 text-sm text-[#777280]">No payout requests yet.</p> : <div className="mt-3 space-y-3">{payoutRequests.map((request) => <div key={request._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#faf9fc] p-3"><div><p className="font-semibold text-[#191724]">{money(request.amount)}</p><p className="mt-1 text-xs text-[#777280]">Requested {new Date(request.requestedAt || request.createdAt).toLocaleDateString("en-IN")}</p></div><span className="rounded-full bg-[#f0eaff] px-3 py-1.5 text-xs font-semibold capitalize text-[#7655db]">{request.status}</span></div>)}</div>}
+          {!payoutRequests.length ? <p className="mt-3 text-sm text-[#777280]">No payout requests yet.</p> : <div className="mt-3 space-y-3">{payoutRequests.map((request) => <div key={request._id} className="rounded-xl bg-[#faf9fc] p-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold text-[#191724]">{money(request.amount)}</p><p className="mt-1 text-xs text-[#777280]">Requested {new Date(request.requestedAt || request.createdAt).toLocaleDateString("en-IN")}</p><p className="mt-1 text-xs text-[#777280]">UPI ID: {request.upiId || "Not provided yet"}</p></div><span className="rounded-full bg-[#f0eaff] px-3 py-1.5 text-xs font-semibold capitalize text-[#7655db]">{request.status}</span></div>{request.status === "requested" && !request.upiId && <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" disabled={upiBusyId === request._id || !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9.-]{2,64}$/.test(upiId.trim())} onClick={() => savePayoutUpi(request._id)} className="rounded-lg bg-[#7655db] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{upiBusyId === request._id ? "Saving…" : "Add UPI details"}</button><span className="text-xs text-[#777280]">Add your UPI ID so the admin can send this payout.</span></div>}</div>)}</div>}
         </div>
       </section>
       <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">

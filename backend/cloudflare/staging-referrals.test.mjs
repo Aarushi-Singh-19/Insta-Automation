@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { referralConfig, recordCommission, reverseRefund } from "./staging-referrals.js";
+import { referralConfig, recordCommission, reverseRefund, isValidReferralUpiId } from "./staging-referrals.js";
 
 test("referrals disabled by default", () => {
   assert.throws(() => referralConfig({ MONGODB_STAGING_DB: "triggerdm_staging" }), /REFERRALS_DISABLED/);
@@ -26,4 +26,12 @@ test("duplicate commission does not apply recovery twice", async () => {
 });
 test("refund requires verified, positive amount and payment id", async () => {
   await assert.rejects(reverseRefund({}, null, { id: "rfnd_1", amount: 0 }), /INVALID_REFUND/);
+});
+
+test("validates payout UPI IDs", () => {
+  assert.equal(isValidReferralUpiId("creator@okaxis"), true);
+  assert.equal(isValidReferralUpiId(" creator.name@upi "), true);
+  assert.equal(isValidReferralUpiId("not-a-vpa"), false);
+  assert.equal(isValidReferralUpiId("creator@"), false);
+  assert.equal(isValidReferralUpiId(""), false);
 });

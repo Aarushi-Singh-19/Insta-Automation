@@ -210,7 +210,7 @@ export default {
     });
     // Browser preflight must succeed at the Worker without relying on Render.
     // This grants no API access; the actual request still requires JWT and flags.
-    const nativePath = /^\/(?:api\/)?referrals(?:\/summary|\/payouts\/requests|\/payouts\/admin\/requests(?:\/[a-f0-9]{24})?)$/.test(url.pathname) || ["/billing/create-subscription", "/api/billing/create-subscription", "/billing/history", "/api/billing/history",
+    const nativePath = /^\/(?:api\/)?referrals(?:\/summary|\/payouts\/requests(?:\/[a-f0-9]{24})?|\/payouts\/admin\/requests(?:\/[a-f0-9]{24})?)$/.test(url.pathname) || ["/billing/create-subscription", "/api/billing/create-subscription", "/billing/history", "/api/billing/history",
          "/billing/reconcile", "/api/billing/reconcile"].includes(url.pathname) || /^\/(?:api\/)?automations\/[a-f0-9]{24}$/i.test(url.pathname) || ["/automations", "/api/automations", "/instagram/accounts", "/api/instagram/accounts", "/instagram/media", "/api/instagram/media"].includes(url.pathname) || url.pathname === "/auth/login" || url.pathname === "/auth/signup" || url.pathname === "/auth/me" ||
       /^\/(?:api\/)?campaigns(?:\/[a-f0-9]{24}(?:\/rules)?)?$/.test(url.pathname) ||
       /^\/(?:api\/)?analytics\/(?:dashboard|trends)$/.test(url.pathname) ||
@@ -1358,6 +1358,7 @@ export default {
     const referralPath = url.pathname.replace(/^\/api\//, "/");
     if (referralPath === "/referrals/summary" ||
         referralPath === "/referrals/payouts/requests" ||
+        /^\/referrals\/payouts\/requests\/[a-f0-9]{24}$/i.test(referralPath) ||
         referralPath === "/referrals/payouts/admin/requests" ||
         /^\/referrals\/payouts\/admin\/requests\/[a-f0-9]{24}$/i.test(referralPath)) {
       if (env?.ENABLE_STAGING_REFERRALS !== "true") return json({ error: "Not found" }, 404);
@@ -1370,8 +1371,8 @@ export default {
         if (referralPath === "/referrals/summary" && request.method === "GET")
           { const result = await referralSummary({ env, MongoClient, userId }); return json(result.data, result.status); }
         const admin = referralPath.includes("/admin/");
-        const payoutId = admin && referralPath.split("/").length === 6 ? referralPath.split("/").at(-1) : null;
-        const body = request.method === "PATCH" ? await request.json().catch(() => null) : null;
+        const payoutId = referralPath.split("/").length === 5 ? referralPath.split("/").at(-1) : (admin && referralPath.split("/").length === 6 ? referralPath.split("/").at(-1) : null);
+        const body = ["POST", "PATCH"].includes(request.method) ? await request.json().catch(() => null) : null;
         const result = await payoutRequests({ env, MongoClient, userId, method: request.method, body, admin, payoutId });
         return json(result.data, result.status);
       } catch (error) {
