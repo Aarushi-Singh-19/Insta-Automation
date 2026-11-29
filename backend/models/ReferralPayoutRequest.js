@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const referralPayoutRequestSchema = new mongoose.Schema({
   referrerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
   earningIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "ReferralEarning", required: true }],
-  amount: { type: Number, required: true, min: 199 },
+  amount: { type: Number, required: true, min: 0.01 },
   currency: { type: String, default: "INR", enum: ["INR"] },
   status: { type: String, enum: ["requested", "approved", "paid", "rejected"], default: "requested", index: true },
   requestedAt: { type: Date, default: Date.now },
