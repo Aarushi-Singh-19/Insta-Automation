@@ -61,7 +61,7 @@ export async function handleProductionFinancialApi({ request, env, MongoClient, 
     }
   }
   let body;
-  if (method === "PATCH") {
+  if (method === "POST" || method === "PATCH") {
     const raw = await request.text();
     if (raw.length > 4096) return json({ message: "Payload too large" }, 413);
     try { body = JSON.parse(raw); }
