@@ -7,7 +7,6 @@ const ReferralPayoutRequest = require("../models/ReferralPayoutRequest");
 const User = require("../models/User");
 
 const router = express.Router();
-const MINIMUM_PAYOUT = 199;
 
 router.get("/requests", authMiddleware, async (req, res) => {
   try {
@@ -27,8 +26,8 @@ router.post("/requests", authMiddleware, async (req, res) => {
     await session.withTransaction(async () => {
       const earnings = await ReferralEarning.find({ referrerId: req.user.id, status: "eligible", commissionAmount: { $gt: 0 } }).session(session);
       const amount = Number(earnings.reduce((sum, earning) => sum + earning.commissionAmount, 0).toFixed(2));
-      if (amount < MINIMUM_PAYOUT) {
-        const error = new Error("You need at least ₹199 in eligible earnings to request a payout.");
+      if (amount <= 0 || earnings.length === 0) {
+        const error = new Error("You do not have any eligible earnings available to request.");
         error.statusCode = 400;
         throw error;
       }
