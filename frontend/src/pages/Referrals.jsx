@@ -102,7 +102,8 @@ function Referrals() {
   const stats = [
     { label: "Total referrals", value: data ? data.totalReferrals : "—", Icon: Users },
     { label: "Paid referrals", value: data ? data.payingReferrals : "—", Icon: TrendingUp },
-    { label: "Eligible balance", value: money(data && data.eligibleBalance), Icon: Wallet },
+    { label: "Available for new request", value: money(data && data.eligibleBalance), Icon: Wallet },
+    { label: "Rejected payouts to retry", value: money(data && data.retryableBalance), Icon: TrendingUp },
     { label: "Paid out", value: money(data && data.totalEarned), Icon: CheckCircle2 },
   ];
 
@@ -122,8 +123,9 @@ function Referrals() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-[#191724]">Request payout</h2>
-            <p className="mt-1 text-sm text-[#777280]">Request your eligible referral earnings at any amount. No minimum balance required.</p>
-            <p className="mt-3 text-sm font-semibold text-[#393545]">Available to request: {money(data && data.eligibleBalance)}</p>
+            <p className="mt-1 text-sm text-[#777280]">Request new eligible commissions here. Rejected requests must be retried separately from their history.</p>
+            <p className="mt-3 text-sm font-semibold text-[#393545]">Available for a new request: {money(data && data.eligibleBalance)}</p>
+            <p className="mt-1 text-xs text-[#777280]">Rejected payouts available to retry separately: {money(data && data.retryableBalance)}</p>
             <label className="mt-4 block text-sm font-medium text-[#393545]" htmlFor="payout-upi">Your UPI ID</label>
             <input id="payout-upi" value={upiId} onChange={(event) => setUpiId(event.target.value)} placeholder="yourname@bank" autoComplete="off" className="mt-2 w-full max-w-md rounded-xl border border-[#ded8e8] bg-white px-4 py-3 text-sm outline-none focus:border-[#7655db]" />
             <p className="mt-1 text-xs text-[#777280]">Enter the UPI ID where you want to receive your referral payout.</p>
