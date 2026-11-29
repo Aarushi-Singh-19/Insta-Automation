@@ -21,10 +21,36 @@ function Referrals() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [payoutRequests, setPayoutRequests] = useState([]);
+  const [payoutBusy, setPayoutBusy] = useState(false);
+  const [payoutMessage, setPayoutMessage] = useState("");
+
+  const loadReferralData = async () => {
+    const [summaryResponse, payoutResponse] = await Promise.all([
+      API.get("/referrals/summary"),
+      API.get("/referrals/payouts/requests"),
+    ]);
+    setData(summaryResponse.data);
+    setPayoutRequests(payoutResponse.data.requests || []);
+  };
 
   useEffect(() => {
-    API.get("/referrals/summary").then((response) => setData(response.data)).catch(() => setError("Unable to load your referral program right now."));
+    loadReferralData().catch(() => setError("Unable to load your referral program right now."));
   }, []);
+
+  const requestPayout = async () => {
+    setPayoutBusy(true);
+    setPayoutMessage("");
+    try {
+      const response = await API.post("/referrals/payouts/requests");
+      await loadReferralData();
+      setPayoutMessage(`Payout request submitted for ${money(response.data.request.amount)}. It will be reviewed by the TriggerDM team.`);
+    } catch (requestError) {
+      setPayoutMessage(requestError.response?.data?.message || "Unable to submit your payout request. Please try again.");
+    } finally {
+      setPayoutBusy(false);
+    }
+  };
 
   const copyLink = async () => {
     try {
@@ -55,6 +81,24 @@ function Referrals() {
             <p className="mt-4 text-2xl font-bold tracking-tight text-[#191724]">{value}</p>
           </div>
         ))}
+      </section>
+      <section className={card + " mt-6"}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-[#191724]">Request payout</h2>
+            <p className="mt-1 text-sm text-[#777280]">Request your eligible referral earnings at any amount. No minimum balance required.</p>
+            <p className="mt-3 text-sm font-semibold text-[#393545]">Available to request: {money(data && data.eligibleBalance)}</p>
+          </div>
+          <button type="button" onClick={requestPayout} disabled={!data || Number(data.eligibleBalance) <= 0 || payoutBusy} className="inline-flex items-center justify-center rounded-xl bg-[#7655db] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#6544cc] disabled:cursor-not-allowed disabled:opacity-50">
+            {payoutBusy ? "Submitting…" : "Request payout"}
+          </button>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-[#777280]">Requests are reviewed by our team. Bank transfers are processed manually after approval; submitting a request does not transfer money automatically.</p>
+        {payoutMessage && <p role="status" className="mt-3 rounded-xl bg-[#f7f4ff] p-3 text-sm text-[#51466f]">{payoutMessage}</p>}
+        <div className="mt-5 border-t border-[#f0edf3] pt-4">
+          <h3 className="font-semibold text-[#191724]">Payout request history</h3>
+          {!payoutRequests.length ? <p className="mt-3 text-sm text-[#777280]">No payout requests yet.</p> : <div className="mt-3 space-y-3">{payoutRequests.map((request) => <div key={request._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#faf9fc] p-3"><div><p className="font-semibold text-[#191724]">{money(request.amount)}</p><p className="mt-1 text-xs text-[#777280]">Requested {new Date(request.requestedAt || request.createdAt).toLocaleDateString("en-IN")}</p></div><span className="rounded-full bg-[#f0eaff] px-3 py-1.5 text-xs font-semibold capitalize text-[#7655db]">{request.status}</span></div>)}</div>}
+        </div>
       </section>
       <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <div className={card}>
