@@ -146,13 +146,37 @@ export async function payoutRequests({ env, MongoClient, userId, method, body, a
         if (!admin && method === "POST") {
           const upiId = normalizeUpiId(body?.upiId);
           if (!isValidReferralUpiId(upiId)) { result = failure(400, "Enter a valid UPI ID before requesting a payout."); return; }
-          const available = await earnings.find({ referrerId: id, status: "eligible", commissionAmount: { $gt: 0 } }, { session }).toArray();
-          const amount = round(available.reduce((n,e) => n + e.commissionAmount, 0));
-          if (amount <= 0 || available.length === 0) { result = failure(400, "You do not have any eligible earnings available to request."); return; }
-          const earningIds = available.map(e => e._id);
+          const retryPayoutId = oid(body?.retryPayoutId);
+          let earningIds = [];
+          let amount = 0;
+          if (body?.retryPayoutId && !retryPayoutId) { result = failure(400, "Invalid rejected payout reference."); return; }
+          if (retryPayoutId) {
+            const rejected = await requests.findOne({ _id: retryPayoutId, referrerId: id, status: "rejected" }, { session });
+            if (!rejected || !Array.isArray(rejected.earningIds) || !rejected.earningIds.length) {
+              result = failure(404, "Rejected payout request cannot be retried."); return;
+            }
+            earningIds = rejected.earningIds;
+            const available = await earnings.find({ _id: { $in: earningIds }, referrerId: id, status: "eligible", commissionAmount: { $gt: 0 } }, { session }).toArray();
+            amount = round(available.reduce((n,e) => n + Number(e.commissionAmount || 0), 0));
+            if (available.length !== earningIds.length || amount !== round(Number(rejected.amount || 0))) {
+              result = failure(409, "The original rejected earnings are no longer fully available to request."); return;
+            }
+          } else {
+            const rejected = await requests.find({ referrerId: id, status: "rejected", earningIds: { $exists: true, $ne: [] } }, { projection: { earningIds: 1 }, session }).toArray();
+            const previouslyRejectedIds = rejected.flatMap(request => request.earningIds || []);
+            const available = await earnings.find({
+              referrerId: id, status: "eligible", commissionAmount: { $gt: 0 },
+              ...(previouslyRejectedIds.length ? { _id: { $nin: previouslyRejectedIds } } : {}),
+            }, { session }).toArray();
+            earningIds = available.map(e => e._id);
+            amount = round(available.reduce((n,e) => n + Number(e.commissionAmount || 0), 0));
+          }
+          if (amount <= 0 || !earningIds.length) { result = failure(400, retryPayoutId ? "No eligible earnings remain in this rejected request." : "No new eligible earnings are available. Retry a rejected request separately from its history."); return; }
+          const conflict = await requests.findOne({ referrerId: id, status: { $in: ["requested", "approved"] }, earningIds: { $in: earningIds } }, { session });
+          if (conflict) { result = failure(409, "Some earnings are already reserved in another active payout request."); return; }
           const reserved = await earnings.updateMany({ _id: { $in: earningIds }, referrerId: id, status: "eligible", commissionAmount: { $gt: 0 } }, { $set: { status: "requested", updatedAt: new Date() } }, { session });
           if (reserved.modifiedCount !== earningIds.length) throw new Error("RESERVATION_CONFLICT");
-          const doc = { _id: new ObjectId(), referrerId: id, earningIds, amount, currency: "INR", upiId, status: "requested", requestedAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+          const doc = { _id: new ObjectId(), referrerId: id, earningIds, amount, currency: "INR", upiId, status: "requested", requestedAt: new Date(), createdAt: new Date(), updatedAt: new Date(), ...(retryPayoutId ? { retryOf: retryPayoutId } : {}) };
           await requests.insertOne(doc, { session });
           result = success({ request: doc }, 201);
           return;
