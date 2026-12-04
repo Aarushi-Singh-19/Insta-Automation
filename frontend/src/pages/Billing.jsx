@@ -358,25 +358,51 @@ const daysRemaining = user?.trialEndDate
             );
 
             /*
-             * Razorpay webhooks are the source
-             * of truth for subscription status.
-             *
-             * Do NOT mark the user active here.
+             * Never trust the browser callback to grant access.
+             * Ask the backend to verify the subscription and captured
+             * payment directly with Razorpay, then refresh the account.
+             * This also repairs a missed/delayed webhook safely.
              */
+            let reconciled = false;
+            let reconcileError;
 
-            alert(
-              "Subscription authorization received. Your subscription status will update shortly."
-            );
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+              try {
+                const reconcileRes = await API.post("/billing/reconcile", {});
+                if (reconcileRes.data?.success) {
+                  reconciled = true;
+                  break;
+                }
+                reconcileError = new Error(
+                  reconcileRes.data?.message || "Payment is still being verified."
+                );
+              } catch (error) {
+                reconcileError = error;
+                const status = error.response?.status;
+                if (status && status !== 409 && status !== 503) break;
+              }
+
+              if (attempt < 4) {
+                await new Promise((resolve) => setTimeout(resolve, 3000));
+              }
+            }
 
             try {
-              const userRes =
-                await API.get("/auth/me");
-
+              const [userRes] = await Promise.all([
+                API.get("/auth/me"),
+                fetchPaymentHistory(),
+              ]);
               setUser(userRes.data.user);
             } catch (refreshError) {
-              console.error(
-                "USER REFRESH ERROR:",
-                refreshError
+              console.error("POST-PAYMENT REFRESH ERROR:", refreshError);
+            }
+
+            if (reconciled) {
+              alert("Payment verified. Your TriggerDM subscription is active.");
+            } else {
+              console.error("SUBSCRIPTION RECONCILIATION PENDING:", reconcileError);
+              alert(
+                "Your payment was received, but Razorpay has not confirmed the paid subscription period yet. Do not pay again. Your account will update once verification completes."
               );
             }
           },
