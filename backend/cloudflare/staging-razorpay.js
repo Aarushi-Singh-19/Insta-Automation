@@ -273,7 +273,12 @@ export async function processStagingRazorpayWebhook({ request, env, MongoClient,
           await reverseRefund(db, session, verifiedRefund);
         }
         if (user) {
-          const currentEvent = env.TRIGGERDM_RUNTIME === "production" && subscription && !["subscription.authenticated", "payment.captured"].includes(type)
+          // A verified payment.captured event can be the only successful
+          // payment event delivered for an invoice-backed subscription. The
+          // Razorpay subscription was fetched and plan-verified above, so map
+          // its authoritative status just like subscription.activated.
+          // subscription.authenticated remains non-entitling.
+          const currentEvent = env.TRIGGERDM_RUNTIME === "production" && subscription && type !== "subscription.authenticated"
             ? {
               active: "subscription.activated", pending: "subscription.pending",
               halted: "subscription.halted", cancelled: "subscription.cancelled",
