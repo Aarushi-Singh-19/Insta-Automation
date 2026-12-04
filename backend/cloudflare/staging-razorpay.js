@@ -29,7 +29,9 @@ export async function razorpayApi(env, method, path, { fetchImpl = fetch, body }
     console.error("Staging Razorpay API failed", {
       method, endpoint: safeEndpoint, status: response.status
     });
-    throw new Error("RAZORPAY_API_UNAVAILABLE");
+    const error = new Error("RAZORPAY_API_UNAVAILABLE");
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }
@@ -49,11 +51,26 @@ export async function createStagingSubscription({ env, MongoClient, userId, fetc
         new Date(user.planEndDate).getTime() > Date.now())
       return { status: 400, data: { success: false, message: "Subscription already active" } };
     if (user.razorpaySubscriptionId) {
-      const existing = await razorpayApi(env, "GET", "subscriptions/" +
-        encodeURIComponent(user.razorpaySubscriptionId), { fetchImpl });
-      if (env.TRIGGERDM_RUNTIME === "production" && existing.status === "active")
+      let existing;
+      try {
+        existing = await razorpayApi(env, "GET", "subscriptions/" +
+          encodeURIComponent(user.razorpaySubscriptionId), { fetchImpl });
+      } catch (error) {
+        // A manually inserted or obsolete MongoDB ID must not block checkout.
+        // Only clear it when Razorpay explicitly confirms that the ID is absent.
+        if (error?.status !== 404) throw error;
+        const cleared = await users.updateOne(
+          { _id: user._id, razorpaySubscriptionId: user.razorpaySubscriptionId },
+          { $unset: { razorpaySubscriptionId: "" } }
+        );
+        if (cleared.modifiedCount !== 1) return { status: 409, data: {
+          success: false, message: "Billing record changed; refresh and try again."
+        } };
+        user.razorpaySubscriptionId = null;
+      }
+      if (existing && env.TRIGGERDM_RUNTIME === "production" && existing.status === "active")
         return { status: 409, data: { success: false, message: "Your subscription is active in Razorpay. Contact support if Billing has not updated." } };
-      if (["created", "authenticated", "pending"].includes(existing.status))
+      if (existing && ["created", "authenticated", "pending"].includes(existing.status))
         return { status: 200, data: subscriptionResponse(existing) };
     }
     const production = env.TRIGGERDM_RUNTIME === "production";
