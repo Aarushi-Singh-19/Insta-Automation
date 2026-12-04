@@ -56,9 +56,11 @@ export async function createStagingSubscription({ env, MongoClient, userId, fetc
         existing = await razorpayApi(env, "GET", "subscriptions/" +
           encodeURIComponent(user.razorpaySubscriptionId), { fetchImpl });
       } catch (error) {
-        // A manually inserted or obsolete MongoDB ID must not block checkout.
-        // Only clear it when Razorpay explicitly confirms that the ID is absent.
-        if (error?.status !== 404) throw error;
+        // Razorpay returns 400 for an unknown subscription ID in this account
+        // (and 404 in some API responses). This lookup is a GET with no body, so
+        // these statuses mean the stored ID cannot identify a usable subscription.
+        // Clear only this user's exact stale ID; never clear on auth/server failures.
+        if (![400, 404].includes(error?.status)) throw error;
         const cleared = await users.updateOne(
           { _id: user._id, razorpaySubscriptionId: user.razorpaySubscriptionId },
           { $unset: { razorpaySubscriptionId: "" } }
