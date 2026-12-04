@@ -301,7 +301,8 @@ const daysRemaining = user?.trialEndDate
     onClick={async () => {
       try {
         const res = await API.post(
-          "/billing/create-subscription"
+          "/billing/create-subscription",
+          {}
         );
 
         if (
