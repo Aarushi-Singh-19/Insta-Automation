@@ -5,12 +5,43 @@ import { cors } from "./upstream-proxy.js";
 
 const projection = { name: 1, email: 1, subscriptionStatus: 1, currentPlan: 1,
   createdAt: 1, trialStartDate: 1, trialEndDate: 1, planEndDate: 1 };
-const statuses = ["trial", "active", "expired", "past_due", "cancelled", "halted"];
+const statuses = ["trial", "trial_expired", "active", "active_autopay_off", "expired", "past_due", "cancelled", "halted"];
 
-function userFilter(params) {
+// Derive the admin-facing state from the same expiry dates used for access checks.
+// Keep the stored subscriptionStatus untouched; this is a read-only presentation value.
+export function getAdminSubscriptionStatus(user, now = new Date()) {
+  const status = user?.subscriptionStatus;
+  const trialEnd = user?.trialEndDate ? new Date(user.trialEndDate) : null;
+  const planEnd = user?.planEndDate ? new Date(user.planEndDate) : null;
+  if (status === "trial") {
+    if (!trialEnd || !Number.isFinite(trialEnd.getTime())) return "trial_expiry_missing";
+    return trialEnd.getTime() > now.getTime() ? "trial" : "trial_expired";
+  }
+  if (status === "active") {
+    if (!planEnd || !Number.isFinite(planEnd.getTime())) return "expiry_missing";
+    return planEnd.getTime() > now.getTime() ? "active" : "expired";
+  }
+  if (status === "cancelled") {
+    if (!planEnd || !Number.isFinite(planEnd.getTime())) return "cancelled";
+    return planEnd.getTime() > now.getTime() ? "active_autopay_off" : "expired";
+  }
+  if (status === "expired") return "expired";
+  return status || "unknown";
+}
+
+function userFilter(params, now = new Date()) {
   const filter = {};
   const status = params.get("status");
-  if (statuses.includes(status)) filter.subscriptionStatus = status;
+  if (status === "trial") filter.$and = [{ subscriptionStatus: "trial" }, { trialEndDate: { $gt: now } }];
+  else if (status === "trial_expired") filter.$and = [{ subscriptionStatus: "trial" }, { trialEndDate: { $lte: now } }];
+  else if (status === "active") filter.$and = [{ subscriptionStatus: "active" }, { planEndDate: { $gt: now } }];
+  else if (status === "active_autopay_off") filter.$and = [{ subscriptionStatus: "cancelled" }, { planEndDate: { $gt: now } }];
+  else if (status === "expired") filter.$or = [
+    { subscriptionStatus: "expired" },
+    { subscriptionStatus: "active", planEndDate: { $lte: now } },
+    { subscriptionStatus: "cancelled", planEndDate: { $lte: now } },
+  ];
+  else if (statuses.includes(status)) filter.subscriptionStatus = status;
   const search = params.get("search")?.trim().slice(0, 120);
   if (search) {
     const term = new RegExp(search.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, "\\$&"), "i");
@@ -31,8 +62,11 @@ async function adminOverview({ users, accounts, payments }) {
   const now = new Date();
   const filters = [
     {}, { subscriptionStatus: "trial", trialEndDate: { $gt: now } },
-    { $or: [{ subscriptionStatus: "expired" }, { subscriptionStatus: "trial", trialEndDate: { $lte: now } }] },
-    { subscriptionStatus: "active", planEndDate: { $gt: now } },
+    { subscriptionStatus: "trial", trialEndDate: { $lte: now } },
+    { $or: [
+      { subscriptionStatus: "active", planEndDate: { $gt: now } },
+      { subscriptionStatus: "cancelled", planEndDate: { $gt: now } },
+    ] },
     { subscriptionStatus: "past_due" }, { subscriptionStatus: "cancelled" }, { subscriptionStatus: "halted" },
   ];
   const [counts, connected, recent, revenue] = await Promise.all([
@@ -89,14 +123,17 @@ export async function handleProductionAdminApi({ request, env, MongoClient }) {
     if (path === "/admin/overview") return json(await adminOverview({ users, accounts, payments: db.collection("payments") }), 200);
     const page = Math.min(10000, Math.max(1, Number.parseInt(url.searchParams.get("page"), 10) || 1));
     const limit = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get("limit"), 10) || 25));
-    const filter = userFilter(url.searchParams);
+    const filter = userFilter(url.searchParams, new Date());
     const [total, records] = await Promise.all([
       users.countDocuments(filter),
       users.find(filter, { projection }).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).toArray(),
     ]);
     const ids = await accounts.distinct("userId", { userId: { $in: records.map(user => user._id) }, status: "active" });
     const connected = new Set(ids.map(String));
-    return json({ users: records.map(user => ({ ...user, instagramConnected: connected.has(String(user._id)) })),
+    const now = new Date();
+    return json({ users: records.map(user => ({ ...user,
+      adminStatus: getAdminSubscriptionStatus(user, now),
+      instagramConnected: connected.has(String(user._id)) })),
       pagination: { page, limit, total, pages: Math.ceil(total / limit) } }, 200);
   } catch {
     return json({ message: "Service unavailable" }, 503);
