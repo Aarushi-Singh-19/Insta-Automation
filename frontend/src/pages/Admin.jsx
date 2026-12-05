@@ -137,8 +137,10 @@ function Admin() {
               <input aria-label="Search by name or email" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or email" className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-purple-500" />
               <select aria-label="Subscription status" value={status} onChange={(event) => setStatus(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">
                 <option value="">All subscription statuses</option>
-                <option value="trial">Free trial</option>
-                <option value="active">Active / paid</option>
+                <option value="trial">Active free trial</option>
+                <option value="trial_expired">Trial expired</option>
+                <option value="active">Active paid</option>
+                <option value="active_autopay_off">Active paid · AutoPay off</option>
                 <option value="expired">Expired</option>
                 <option value="cancelled">Cancelled</option>
                 <option value="past_due">Past due</option>
@@ -173,7 +175,7 @@ function Admin() {
                         <div className="font-medium text-slate-900">{user.name || "—"}</div>
                         <div className="text-slate-500">{user.email}</div>
                       </td>
-                      <td className="px-5 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{user.subscriptionStatus || "unknown"}</span></td>
+                      <td className="px-5 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{({ trial: "Trial active", trial_expired: "Trial expired", trial_expiry_missing: "Trial expiry missing", active: "Active paid", active_autopay_off: "Active · AutoPay off", expired: "Expired", expiry_missing: "Plan expiry missing", past_due: "Past due", cancelled: "Cancelled", halted: "Halted", unknown: "Unknown" })[user.adminStatus] || user.adminStatus || user.subscriptionStatus || "unknown"}</span></td>
                       <td className="px-5 py-3">{user.instagramConnected ? "Connected" : "Not connected"}</td>
                       <td className="px-5 py-3 whitespace-nowrap">{user.createdAt ? new Date(user.createdAt).toLocaleDateString("en-IN") : "—"}</td>
                       <td className="px-5 py-3 whitespace-nowrap">{user.trialEndDate ? new Date(user.trialEndDate).toLocaleDateString("en-IN") : "—"}</td>
