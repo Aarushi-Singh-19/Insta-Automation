@@ -36,11 +36,11 @@ function userFilter(params, now = new Date()) {
   else if (status === "trial_expired") filter.$and = [{ subscriptionStatus: "trial" }, { trialEndDate: { $lte: now } }];
   else if (status === "active") filter.$and = [{ subscriptionStatus: "active" }, { planEndDate: { $gt: now } }];
   else if (status === "active_autopay_off") filter.$and = [{ subscriptionStatus: "cancelled" }, { planEndDate: { $gt: now } }];
-  else if (status === "expired") filter.$or = [
+  else if (status === "expired") filter.$and = [{ $or: [
     { subscriptionStatus: "expired" },
     { subscriptionStatus: "active", planEndDate: { $lte: now } },
     { subscriptionStatus: "cancelled", planEndDate: { $lte: now } },
-  ];
+  ] }];
   else if (statuses.includes(status)) filter.subscriptionStatus = status;
   const search = params.get("search")?.trim().slice(0, 120);
   if (search) {
