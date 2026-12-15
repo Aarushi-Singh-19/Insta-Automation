@@ -12,7 +12,7 @@ function Pricing() {
           </h2>
 
           <p className="mt-4 text-lg text-gray-500">
-            Try TriggerDM free for 7 days. Upgrade anytime for just ₹199/month.
+            Try TriggerDM free for 7 days. Upgrade anytime for just ₹99/month.
           </p>
         </div>
 
@@ -28,7 +28,7 @@ function Pricing() {
 
           <div className="mt-6">
             <p className="text-6xl font-extrabold text-gray-900">
-              ₹199
+              ₹99
             </p>
 
             <p className="mt-2 text-lg text-gray-500">
@@ -40,17 +40,22 @@ function Pricing() {
 
             <div className="flex items-center gap-3">
               <Check size={18} className="text-green-500" />
-              7 Days Free Trial
+              7-day free trial · 500 DMs total
             </div>
 
             <div className="flex items-center gap-3">
               <Check size={18} className="text-green-500" />
-              Unlimited Comment-to-DM Automations
+              Comment-to-DM automations
             </div>
 
             <div className="flex items-center gap-3">
               <Check size={18} className="text-green-500" />
-              Unlimited Campaigns
+              Multiple campaigns
+            </div>
+
+            <div className="flex items-center gap-3">
+              <Check size={18} className="text-green-500" />
+              100,000 automated DMs per billing cycle
             </div>
 
             <div className="flex items-center gap-3">
@@ -60,12 +65,12 @@ function Pricing() {
 
             <div className="flex items-center gap-3">
               <Check size={18} className="text-green-500" />
-              Auto Replies & Auto DMs
+              Automatic public replies and private DMs
             </div>
 
             <div className="flex items-center gap-3">
               <Check size={18} className="text-green-500" />
-              Priority Support
+              Priority support
             </div>
 
           </div>
