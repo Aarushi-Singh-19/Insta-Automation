@@ -279,7 +279,7 @@ const daysRemaining = user?.trialEndDate
     <div>✅ Unlimited Campaigns</div>
     <div>✅ Unlimited Automation Rules</div>
     <div>✅ Automatic Comment Replies</div>
-    <div>✅ 10,000 automated DMs per billing cycle</div>
+    <div>✅ 100,000 automated DMs per billing cycle</div>
   </div>
 
   <div style={{ marginTop: "auto" }}>
@@ -340,7 +340,7 @@ const daysRemaining = user?.trialEndDate
           name: "TriggerDM",
 
           description:
-            "TriggerDM Paid Plan - ₹199/month",
+            "TriggerDM Paid Plan - ₹99/month",
 
           prefill: {
             name: user?.name || "",
@@ -461,7 +461,7 @@ const daysRemaining = user?.trialEndDate
       cursor: "pointer",
     }}
   >
-    Subscribe for ₹199/month
+    Subscribe for ₹99/month
   </button>
 )}
   </div>
