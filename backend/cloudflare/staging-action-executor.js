@@ -21,7 +21,7 @@ function usagePeriod(user, now) {
   const start = user.subscriptionCurrentStart;
   const end = user.subscriptionCurrentEnd || user.planEndDate;
   if (!start || !end || new Date(start) > now || new Date(end) <= now) return null;
-  return { period: "billing", start: new Date(start), key: "billing:" + new Date(start).toISOString(), limit: 10000 };
+  return { period: "billing", start: new Date(start), key: "billing:" + new Date(start).toISOString(), limit: 100000 };
 }
 export async function executeStagingActions({ env, MongoClient, fetchImpl, getFollower = getInstagramFollowerStatus, limit = 5, now = new Date(), receivedNotBefore = null, followInboxId }) {
   const { uri, dbName, production, prefix } = automationRuntime(env);
@@ -185,7 +185,17 @@ export async function executeStagingActions({ env, MongoClient, fetchImpl, getFo
           baselineSource: newPeriod ? "period-started-after-cutover" : "fresh-start-owner-approved", createdAt: new Date()
         } }, { upsert: true });
       }
-      const counter = quotaId ? await quotas.findOne({ _id: quotaId }) : null;
+      let counter = quotaId ? await quotas.findOne({ _id: quotaId }) : null;
+      // Upgrade legacy paid-period counters without resetting sent or reserved usage.
+      if (action.spec.dm && period?.period === "billing" && counter?.limit === 10000 &&
+          counter.baselineVerified === true && Number.isSafeInteger(counter.baselineSent) &&
+          Number.isSafeInteger(counter.reserved) && counter.baselineSent >= 0 && counter.reserved >= 0 &&
+          counter.baselineSent + counter.reserved <= 100000) {
+        await quotas.updateOne({ _id: quotaId, userId: user._id, period: "billing", limit: 10000,
+          baselineSent: counter.baselineSent, reserved: counter.reserved, baselineVerified: true },
+          { $set: { limit: 100000, updatedAt: new Date() } });
+        counter = await quotas.findOne({ _id: quotaId });
+      }
       const validCounter = counter && String(counter.userId) === String(user._id) &&
         counter.period === period?.period && counter.limit === period?.limit &&
         counter.baselineVerified === true &&
