@@ -29,12 +29,11 @@ export async function handleProductionFinancialApi({ request, env, MongoClient, 
     "/billing/history": ["GET", async args => ({ status: 200, data: await stagingPaymentHistory(args) })],
     "/billing/reconcile": ["POST", reconcileStagingSubscription],
     "/billing/razorpay-webhook": ["POST", processStagingRazorpayWebhook],
-    "/referrals/summary": ["GET", referralSummary],
-    "/referrals/payouts/requests": ["GET POST", payoutRequests],
     "/referrals/payouts/admin/requests": ["GET", payoutRequests],
   };
   const payoutId = /^\/referrals\/payouts\/admin\/requests\/([a-f0-9]{24})$/i.exec(path)?.[1];
   const route = payoutId ? ["PATCH", payoutRequests] : routes[path];
+  if (path === "/referrals/summary" || path === "/referrals/payouts/requests") return Response.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
   if (!route) return null;
   const [methods, handle] = route;
   const method = request.method;
