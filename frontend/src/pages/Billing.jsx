@@ -138,7 +138,7 @@ const daysRemaining = user?.trialEndDate
     <div style={{ color: "#6B7280", fontSize: "14px", marginTop: "6px" }}>
       {displaySubscriptionStatus === "trial"
         ? "500 automated DMs total during the 7-day trial"
-        : "10,000 automated DMs per billing cycle"}
+        : "100,000 automated DMs per billing cycle"}
     </div>
   </div>
 
@@ -250,7 +250,7 @@ const daysRemaining = user?.trialEndDate
           color: "#111827",
         }}
       >
-        ₹199
+        ₹99
       </span>
 
       <span
