@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import API from "../services/api";
-import DashboardLayout from "../components/DashboardLayout";
 import PageHeader from "../components/ui/PageHeader";
-import { Users, Clock3, CreditCard, AlertTriangle, RefreshCw } from "lucide-react";
+import { Users, Clock3, CreditCard, AlertTriangle, RefreshCw, Zap, LogOut } from "lucide-react";
 
 const formatCurrency = (paise) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 })
@@ -26,6 +26,7 @@ function Metric({ title, value, icon: Icon, note }) {
 }
 
 function Admin() {
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -42,6 +43,12 @@ function Admin() {
   const [payoutError, setPayoutError] = useState("");
   const [payoutBusyId, setPayoutBusyId] = useState("");
   const [transferReferences, setTransferReferences] = useState({});
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    sessionStorage.removeItem("token");
+    navigate("/login");
+  };
 
   const load = async () => {
     setLoading(true);
@@ -111,7 +118,21 @@ function Admin() {
   ] : [];
 
   return (
-    <DashboardLayout>
+    <div className="min-h-screen bg-[#f2efff] text-[#191724]">
+      <header className="sticky top-0 z-30 flex min-h-[72px] items-center justify-between border-b border-[#e9e4eb] bg-[#faf9f6] px-4 sm:px-8 lg:px-10">
+        <Link to="/dashboard" aria-label="TriggerDM workspace" className="inline-flex items-center gap-2.5 text-xl font-extrabold tracking-[-0.05em]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#7655db] text-white"><Zap size={21} fill="currentColor" /></span>
+          <span>Trigger<span className="text-[#7655db]">DM</span></span>
+        </Link>
+        <div className="flex items-center gap-3">
+          <span className="hidden rounded-full bg-[#eee8ff] px-3 py-1.5 text-xs font-semibold text-[#7655db] sm:inline-flex">Admin console</span>
+          <Link to="/dashboard" className="hidden rounded-xl border border-[#e9e4eb] bg-white px-3 py-2 text-sm font-medium text-[#5f596b] hover:bg-[#f8f5ff] sm:inline-flex">Back to workspace</Link>
+          <button type="button" onClick={handleLogout} className="inline-flex items-center gap-2 rounded-xl border border-[#e9e4eb] bg-white px-3 py-2 text-sm font-semibold text-[#5f596b] hover:bg-[#f8f5ff]" aria-label="Log out">
+            <LogOut size={16} /><span className="hidden sm:inline">Log out</span>
+          </button>
+        </div>
+      </header>
+      <main className="mx-auto min-h-[calc(100vh-72px)] w-full max-w-[1600px] bg-[#f2efff] p-4 sm:p-6 lg:p-8 xl:p-10">
       <PageHeader
         title="Admin overview"
         subtitle="Private overview of TriggerDM users, trials, subscriptions, and recorded payments."
@@ -227,7 +248,8 @@ function Admin() {
           <p className="mt-4 text-xs text-slate-500">Updated {new Date(data.generatedAt).toLocaleString("en-IN")}. “Currently logged in” is not shown: the app uses seven-day JWTs and does not currently maintain a live session/presence tracker.</p>
         </>
       )}
-    </DashboardLayout>
+      </main>
+    </div>
   );
 }
 
