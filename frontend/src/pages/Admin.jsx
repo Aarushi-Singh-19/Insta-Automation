@@ -8,6 +8,10 @@ const formatCurrency = (paise) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 })
     .format((Number(paise) || 0) / 100);
 
+const formatRupees = (rupees) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 })
+    .format(Number(rupees) || 0);
+
 function Metric({ title, value, icon: Icon, note }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -103,7 +107,7 @@ function Admin() {
     { title: "Cancelled subscriptions", value: metrics.cancelledSubscribers, icon: CreditCard },
     { title: "Halted subscriptions", value: metrics.haltedSubscribers, icon: AlertTriangle },
     { title: "Captured payments", value: metrics.capturedPayments, icon: CreditCard },
-    { title: "Captured payment total", value: formatCurrency(metrics.capturedRevenuePaise), icon: CreditCard, note: "Sum of captured payment records; not a revenue-recognition report" },
+    { title: "Captured payment total", value: formatRupees(metrics.capturedRevenuePaise), icon: CreditCard, note: "Sum of captured payment records; not a revenue-recognition report" },
   ] : [];
 
   return (
