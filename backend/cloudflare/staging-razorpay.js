@@ -1,5 +1,5 @@
 import { validateProductionMongoConfig } from "./production-mongodb.js";
-import { recordCommission, reverseRefund, referralsEnabled } from "./staging-referrals.js";
+import { reverseRefund } from "./staging-referrals.js";
 import { ObjectId } from "mongodb";
 import { validateStagingMongoConfig } from "./staging-mongodb.js";
 import { verifyHmacSha256 } from "./webhook-security.js";
@@ -190,7 +190,7 @@ export async function processStagingRazorpayWebhook({ request, env, MongoClient,
         throw new Error("SUBSCRIPTION_VERIFICATION_MISMATCH");
       subscription = verifiedSubscription;
       if (type === "subscription.charged" &&
-          (captured.payment.amount !== 19900 || captured.payment.currency !== "INR"))
+          (captured.payment.amount !== 9900 || captured.payment.currency !== "INR"))
         throw new Error("UNEXPECTED_PAYMENT_AMOUNT");
     }
   } catch { return { status: 503, data: { success: false, message: "Payment verification failed" } }; }
@@ -230,13 +230,6 @@ export async function processStagingRazorpayWebhook({ request, env, MongoClient,
     const user = subscriptionId ? await users.findOne({ razorpaySubscriptionId: subscriptionId }) : null;
     if (!user && type !== "subscription.authenticated" && type !== "refund.processed")
       return { status: 503, data: { success: false, message: "Subscription owner not found" } };
-    const shouldRecordCommission = type === "subscription.charged" ||
-      (env.TRIGGERDM_RUNTIME === "production" && type === "payment.captured" &&
-        captured?.payment?.amount === 19900 && captured.payment.currency === "INR");
-    if (shouldRecordCommission && user?.referredBy && !referralsEnabled(env))
-      return { status: 503, data: { success: false, message: "Referral accounting disabled" } };
-    if (type === "refund.processed" && !referralsEnabled(env))
-      return { status: 503, data: { success: false, message: "Refund accounting disabled" } };
     const now = new Date();
     stage = "claim-event";
     const claim = await events.findOneAndUpdate(
@@ -302,9 +295,6 @@ export async function processStagingRazorpayWebhook({ request, env, MongoClient,
                   createdAt: now, updatedAt: now } }, { upsert: true, session });
             }
           }
-          if (shouldRecordCommission) {
-            await recordCommission(db, session, user, captured.payment, { includeRefunds: env.TRIGGERDM_RUNTIME === "production" });
-          }
         }
         await events.updateOne({ eventId, status: "processing" },
           { $set: { status: "processed", processedAt: new Date(), lockedUntil: null } }, { session });
@@ -351,7 +341,7 @@ export async function reconcileStagingSubscription({ env, MongoClient, userId, f
       const response = await razorpayApi(env, "GET", "payments?count=" + count + "&skip=" + skip, { fetchImpl });
       if (!Array.isArray(response.items)) throw new Error("INVALID_PAYMENTS_RESPONSE");
       for (const candidate of response.items) {
-        if (candidate.status !== "captured" || candidate.amount !== 19900 ||
+        if (candidate.status !== "captured" || candidate.amount !== 9900 ||
             candidate.currency !== "INR" || !candidate.id || seen.has(candidate.id)) continue;
         seen.add(candidate.id);
         // Razorpay's payment listing may omit subscription_id for invoice-backed
@@ -368,7 +358,7 @@ export async function reconcileStagingSubscription({ env, MongoClient, userId, f
         }
         const payment = await verifyCaptured(env, candidate, subscriptionId, fetchImpl);
         if (payment.subscriptionId !== subscriptionId) throw new Error("SUBSCRIPTION_PAYMENT_MISMATCH");
-        if (payment.payment.amount !== 19900 || payment.payment.currency !== "INR")
+        if (payment.payment.amount !== 9900 || payment.payment.currency !== "INR")
           throw new Error("UNEXPECTED_PAYMENT_AMOUNT");
         verified.push(payment.payment);
       }
@@ -403,10 +393,6 @@ export async function reconcileStagingSubscription({ env, MongoClient, userId, f
               currency: payment.currency, status: "captured", eventType: "reconciliation",
               paidAt: dateFromEpoch(payment.created_at), createdAt: new Date(), updatedAt: new Date() } },
             { upsert: true, session });
-          if (user.referredBy) {
-            if (!referralsEnabled(env)) throw new Error("REFERRALS_DISABLED");
-            await recordCommission(db, session, user, payment, { includeRefunds: env.TRIGGERDM_RUNTIME === "production" });
-          }
         }
       });
     } catch (error) {
