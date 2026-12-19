@@ -4,6 +4,12 @@ import { Search, SlidersHorizontal, Trash2, Plus, Zap, ExternalLink } from "luci
 import API from "../services/api";
 import DashboardLayout from "../components/DashboardLayout";
 
+const DEFAULT_COMMENT_REPLIES = [
+  "Thanks! Please check your DMs 💜",
+  "Just sent you a message! Check your inbox 👋",
+  "Your DM is on its way! Have a look 📩",
+];
+
 function Automations() {
   const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
@@ -20,8 +26,8 @@ function Automations() {
   const [commentReplyEnabled, setCommentReplyEnabled] =
     useState(false);
 
-  const [commentReplyMessage, setCommentReplyMessage] =
-    useState("");
+  const [commentReplyMessages, setCommentReplyMessages] =
+    useState(DEFAULT_COMMENT_REPLIES);
 
   const [followGate, setFollowGate] = useState(false);
   const [followGateMessage, setFollowGateMessage] = useState("Please follow our profile to unlock your DM! 💖");
@@ -86,6 +92,15 @@ function Automations() {
 
       const token = localStorage.getItem("token") || sessionStorage.getItem("token");
 
+      const normalizedCommentReplies = commentReplyMessages
+        .map((reply) => reply.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      if (commentReplyEnabled && normalizedCommentReplies.length === 0) {
+        alert("Add at least one public comment reply.");
+        return;
+      }
+
       const automationData = {
         triggerType,
         instagramMediaId: selectedPostId,
@@ -104,7 +119,8 @@ function Automations() {
         dmMessage,
         dmButtons: dmButtons.filter((button) => button.title.trim() && button.url.trim()),
         commentReplyEnabled,
-        commentReplyMessage,
+        commentReplyMessages: normalizedCommentReplies,
+        commentReplyMessage: normalizedCommentReplies[0] || "",
         followGate,
         followGateMessage,
       };
@@ -152,8 +168,8 @@ function Automations() {
       setCommentTriggerType("keyword");
       setDmMessage("");
       setDmButtons([]);
-      setCommentReplyEnabled(false);
-      setCommentReplyMessage("");
+      setCommentReplyEnabled(true);
+      setCommentReplyMessages(DEFAULT_COMMENT_REPLIES);
       setFollowGate(false);
       setFollowGateMessage("Please follow our profile to unlock your DM! 💖");
       setSelectedPostId("");
@@ -221,9 +237,15 @@ function Automations() {
       automation.commentReplyEnabled
     );
 
-    setCommentReplyMessage(
-      automation.commentReplyMessage
-    );
+    const savedReplies = Array.isArray(automation.commentReplyMessages)
+      ? automation.commentReplyMessages
+      : automation.commentReplyMessage
+        ? [automation.commentReplyMessage]
+        : DEFAULT_COMMENT_REPLIES;
+    setCommentReplyMessages([
+      ...savedReplies.slice(0, 3),
+      ...DEFAULT_COMMENT_REPLIES.slice(savedReplies.length, 3),
+    ]);
 
     setFollowGate(automation.followGate);
     setFollowGateMessage(automation.followGateMessage || "Please follow our profile to unlock your DM! 💖");
@@ -320,7 +342,7 @@ function Automations() {
     keywords,
     dmMessage,
     commentReplyEnabled,
-    commentReplyMessage,
+    commentReplyMessages,
     followGate,
   });
 
@@ -772,28 +794,38 @@ function Automations() {
                 Reply to comment
               </label>
 
-              <textarea
-                value={commentReplyMessage}
-                onChange={(e) =>
-                  setCommentReplyMessage(
-                    e.target.value
-                  )
-                }
-                disabled={!commentReplyEnabled}
-                placeholder="Example: Check your DMs 👋"
-                style={{
-                  width: "100%",
-                  minHeight: "80px",
-                  padding: "14px 16px",
-                  border:
-                    "1px solid #D1D5DB",
-                  borderRadius: "12px",
-                  fontSize: "15px",
-                  resize: "vertical",
-                  marginBottom: "20px",
-                  boxSizing: "border-box",
-                }}
-              />
+              {commentReplyEnabled && (
+                <div style={{ marginBottom: "22px" }}>
+                  <p style={{ margin: "0 0 12px", color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
+                    Add up to 3 variations. TriggerDM rotates them across new commenters so your public replies don't all look identical.
+                  </p>
+                  {commentReplyMessages.map((reply, index) => (
+                    <div key={index} style={{ marginBottom: "12px" }}>
+                      <label style={{ display: "block", marginBottom: "6px", color: "#374151", fontSize: "13px", fontWeight: 600 }}>
+                        Comment response {index + 1}
+                      </label>
+                      <input
+                        type="text"
+                        value={reply}
+                        maxLength={140}
+                        onChange={(e) => setCommentReplyMessages((items) =>
+                          items.map((item, i) => i === index ? e.target.value : item)
+                        )}
+                        placeholder={index === 0 ? "Thanks! Please check your DMs 💜" : "Add another reply variation..."}
+                        style={{
+                          width: "100%",
+                          padding: "13px 14px",
+                          border: "1px solid #D1D5DB",
+                          borderRadius: "10px",
+                          fontSize: "14px",
+                          boxSizing: "border-box",
+                        }}
+                      />
+                      <div style={{ textAlign: "right", color: "#9CA3AF", fontSize: "11px", marginTop: "4px" }}>{reply.length}/140</div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <h3>5. Advanced</h3>
 
