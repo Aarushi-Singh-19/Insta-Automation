@@ -24,7 +24,7 @@ function Automations() {
   const [dmButtons, setDmButtons] = useState([]);
 
   const [commentReplyEnabled, setCommentReplyEnabled] =
-    useState(false);
+    useState(true);
 
   const [commentReplyMessages, setCommentReplyMessages] =
     useState(DEFAULT_COMMENT_REPLIES);
