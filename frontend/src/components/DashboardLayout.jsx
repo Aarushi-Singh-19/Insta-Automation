@@ -68,18 +68,19 @@ function DashboardLayout({ children }) {
               to={to}
               onClick={mobile ? () => setMobileMenuOpen(false) : undefined}
               aria-current={active ? "page" : undefined}
-              className={`group relative flex min-h-[43px] items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors duration-150 ${
-                active
-                  ? "bg-[#7655db]/20 text-white"
-                  : "text-[#a7a8b3] hover:bg-white/[0.06] hover:text-white"
-              }`}
+              style={{
+                color: active ? "#ffffff" : "#c2c3ce",
+                backgroundColor: active ? "rgba(118,85,219,0.24)" : "transparent",
+              }}
+              className="group relative flex min-h-[43px] items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors duration-150 hover:bg-white/[0.08]"
             >
               {active && (
                 <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#9876ff]" />
               )}
-              <span className={`flex h-7 w-7 shrink-0 items-center justify-center transition-colors ${
-                active ? "text-[#b49aff]" : "text-[#9294a1] group-hover:text-white"
-              }`}>
+              <span
+                style={{ color: active ? "#c5adff" : "#aeb0bd" }}
+                className="flex h-7 w-7 shrink-0 items-center justify-center transition-colors"
+              >
                 <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
               </span>
               <span className="truncate">{label}</span>
@@ -101,7 +102,7 @@ function DashboardLayout({ children }) {
         {brand}
       </Link>
 
-      <div className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#777987]">
+      <div style={{ color: "#858795" }} className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.17em]">
         Workspace
       </div>
       {renderNavigation(mobile)}
@@ -118,8 +119,8 @@ function DashboardLayout({ children }) {
             W
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-semibold text-white">Workspace</span>
-            <span className="block truncate text-[11px] text-[#9294a1]">TriggerDM account</span>
+            <span style={{ color: "#ffffff" }} className="block truncate text-[13px] font-semibold">Workspace</span>
+            <span style={{ color: "#b4b6c2" }} className="block truncate text-[11px]">TriggerDM account</span>
           </span>
           <ChevronDown size={15} className="shrink-0 text-[#9294a1]" />
         </button>
@@ -127,7 +128,8 @@ function DashboardLayout({ children }) {
         <button
           type="button"
           onClick={handleLogout}
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium text-[#a7a8b3] transition-colors hover:bg-white/[0.06] hover:text-white"
+          style={{ color: "#c2c3ce" }}
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors hover:bg-white/[0.08] hover:text-white"
         >
           <LogOut size={17} strokeWidth={1.9} aria-hidden="true" />
           Log out
@@ -180,17 +182,7 @@ function DashboardLayout({ children }) {
       )}
 
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <header className="sticky top-0 z-20 hidden h-[74px] items-center justify-end border-b border-[#e9e4eb] bg-[#faf9f6]/95 px-6 backdrop-blur sm:px-8 md:flex lg:px-10">
-          <div className="flex items-center gap-3 rounded-xl px-2 py-1.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#7655db] text-sm font-semibold text-white">W</span>
-            <span>
-              <span className="block text-sm font-semibold text-[#191724]">Workspace</span>
-              <span className="block text-xs text-[#777280]">TriggerDM account</span>
-            </span>
-            <ChevronDown size={15} className="text-[#8b8498]" />
-          </div>
-        </header>
-        <div className="min-h-[calc(100vh-74px)] bg-[#f2efff] p-4 sm:p-6 lg:p-8 xl:p-10">{children}</div>
+        <div className="min-h-screen bg-[#f2efff] p-4 sm:p-6 lg:p-8 xl:p-10">{children}</div>
       </main>
     </div>
   );
