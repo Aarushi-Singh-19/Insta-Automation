@@ -70,10 +70,29 @@ export async function createStagingSubscription({ env, MongoClient, userId, fetc
         } };
         user.razorpaySubscriptionId = null;
       }
-      if (existing && env.TRIGGERDM_RUNTIME === "production" && existing.status === "active")
+      if (existing && existing.plan_id !== env.RAZORPAY_MONTHLY_PLAN_ID) {
+        // Never reuse a subscription from a previous pricing plan. A "created"
+        // subscription has not been authorized; detach only this exact stale
+        // pointer so checkout can create a subscription for the configured plan.
+        // Authenticated/pending/active subscriptions may involve customer action
+        // or payment, so fail closed rather than creating a second subscription.
+        if (existing.status !== "created") {
+          return { status: 409, data: { success: false,
+            message: "A subscription on the previous plan is still processing. Please contact support before starting another checkout." } };
+        }
+        const cleared = await users.updateOne(
+          { _id: user._id, razorpaySubscriptionId: user.razorpaySubscriptionId },
+          { $unset: { razorpaySubscriptionId: "" } }
+        );
+        if (cleared.modifiedCount !== 1) return { status: 409, data: {
+          success: false, message: "Billing record changed; refresh and try again."
+        } };
+        user.razorpaySubscriptionId = null;
+      } else if (existing && env.TRIGGERDM_RUNTIME === "production" && existing.status === "active") {
         return { status: 409, data: { success: false, message: "Your subscription is active in Razorpay. Contact support if Billing has not updated." } };
-      if (existing && ["created", "authenticated", "pending"].includes(existing.status))
+      } else if (existing && ["created", "authenticated", "pending"].includes(existing.status)) {
         return { status: 200, data: subscriptionResponse(existing) };
+      }
     }
     const production = env.TRIGGERDM_RUNTIME === "production";
     const creationClaim = production ? crypto.randomUUID() : null;
