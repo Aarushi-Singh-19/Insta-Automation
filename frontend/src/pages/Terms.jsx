@@ -39,7 +39,15 @@ function Terms() {
       <h2>Contact</h2>
 
       <p>
-        Email: aarushisingh19102005@gmail.com
+        For questions about these Terms, contact us at{" "}
+        <a href="mailto:support@triggerdm.in" style={{ color: "inherit", textDecoration: "underline" }}>
+          support@triggerdm.in
+        </a>
+        . You can also visit our{" "}
+        <a href="/contact" style={{ color: "inherit", textDecoration: "underline" }}>
+          Contact Us
+        </a>{" "}
+        page.
       </p>
     </LegalLayout>
   );
