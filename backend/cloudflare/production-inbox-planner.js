@@ -3,6 +3,20 @@ import { validateProductionMongoConfig } from "./production-mongodb.js";
 import { planCommentAutomation } from "./comment-planner.js";
 const oid = v => /^[a-f0-9]{24}$/i.test(String(v || "")) ? new ObjectId(String(v)) : null;
 
+export async function allocateProductionReplyIndex({ db, campaignId, ruleId }) {
+  if (!/^[a-f0-9]{24}$/i.test(String(campaignId || "")) ||
+      !/^[a-f0-9]{24}$/i.test(String(ruleId || ""))) throw new Error("INVALID_REPLY_ROTATION_KEY");
+  const rotation = await db.collection("cloudflare_production_reply_rotation").findOneAndUpdate(
+    { _id: String(campaignId) + ":" + String(ruleId) },
+    { $inc: { nextIndex: 1 }, $setOnInsert: { createdAt: new Date() } },
+    { upsert: true, returnDocument: "before" }
+  );
+  const previous = rotation?.value ?? rotation;
+  return Number.isSafeInteger(previous?.nextIndex) && previous.nextIndex >= 0
+    ? previous.nextIndex
+    : 0;
+}
+
 // Resolve only a uniquely owned account/campaign; preserve rule ordering.
 export async function resolveProductionComment({ db, item, claimNextPost = false }) {
   const e = item?.event, owner = oid(item?.userId);
@@ -89,13 +103,9 @@ export async function planProductionInbox({ env, MongoClient, limit = 10, claimN
           if (replies.length && resolved?.campaign?.settings?.enableReply !== false) {
             // Allocate one stable slot per accepted comment. Atomic increment
             // makes rotation safe when multiple webhook workers plan in parallel.
-            const rotation = await db.collection("cloudflare_production_reply_rotation").findOneAndUpdate(
-              { _id: String(plan.campaignId) + ":" + String(plan.ruleId) },
-              { $inc: { nextIndex: 1 }, $setOnInsert: { createdAt: new Date() } },
-              { upsert: true, returnDocument: "before" }
-            );
-            const previous = rotation?.value ?? rotation;
-            plan = { ...plan, replyIndex: Number.isSafeInteger(previous?.nextIndex) ? previous.nextIndex : 0 };
+            plan = { ...plan, replyIndex: await allocateProductionReplyIndex({
+              db, campaignId: plan.campaignId, ruleId: plan.ruleId
+            }) };
           }
           await plans.updateOne({ _id: item._id }, { $setOnInsert: {
             _id: item._id, userId: item.userId, accountId: item.accountId,
