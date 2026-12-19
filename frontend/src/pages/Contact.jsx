@@ -7,7 +7,7 @@ function Contact() {
       updated="July 2026"
     >
       <p>
-        We'd love to hear from you.
+        We'd love to hear from you. Reach out using the details below.
       </p>
 
       <h2>Support</h2>
@@ -19,12 +19,12 @@ function Contact() {
         </a>
       </p>
 
-      <h2>Business</h2>
+      <h2>Website</h2>
 
       <p>
-        TriggerDM
-        <br />
-        https://triggerdm.in
+        <a href="https://triggerdm.in" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>
+          https://triggerdm.in
+        </a>
       </p>
 
       <h2>Response Time</h2>
