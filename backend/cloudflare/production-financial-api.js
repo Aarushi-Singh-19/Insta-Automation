@@ -78,8 +78,12 @@ export async function handleProductionFinancialApi({ request, env, MongoClient, 
       code: error?.code ?? null,
       codeName: error?.codeName ?? null,
       status: Number.isInteger(error?.status) ? error.status : null,
-      reason: typeof error?.message === "string" &&
-        /^[A-Z0-9_]{3,80}$/.test(error.message) ? error.message : "UNCLASSIFIED_FAILURE"
+      // TypeErrors before the webhook's internal processing boundary are
+      // otherwise indistinguishable. Their runtime message contains no request
+      // payload or credentials; cap it and never log stack/local variables.
+      reason: typeof error?.message === "string"
+        ? error.message.replace(/[\\r\\n\\t]/g, " ").slice(0, 160)
+        : "NO_ERROR_MESSAGE"
     });
     return json({ success: false, message: "Financial service unavailable" }, 503);
   }
