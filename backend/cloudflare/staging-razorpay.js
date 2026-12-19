@@ -212,7 +212,17 @@ export async function processStagingRazorpayWebhook({ request, env, MongoClient,
           (captured.payment.amount !== 9900 || captured.payment.currency !== "INR"))
         throw new Error("UNEXPECTED_PAYMENT_AMOUNT");
     }
-  } catch { return { status: 503, data: { success: false, message: "Payment verification failed" } }; }
+  } catch (error) {
+    console.error("Razorpay webhook payment verification failed", {
+      category: error?.name || "Error",
+      code: error?.code ?? null,
+      codeName: error?.codeName ?? null,
+      status: Number.isInteger(error?.status) ? error.status : null,
+      reason: typeof error?.message === "string" &&
+        /^[A-Z0-9_]{3,80}$/.test(error.message) ? error.message : "UNCLASSIFIED_FAILURE"
+    });
+    return { status: 503, data: { success: false, message: "Payment verification failed" } };
+  }
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, maxPoolSize: 1 });
   let claimed = false;
   let stage = "connect";
