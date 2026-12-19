@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { prepareStagingActionOutbox } from "./staging-action-outbox.js";
 const env = { MONGODB_STAGING_DB: "triggerdm_staging", MONGODB_STAGING_URI: "mongodb://localhost:27017/triggerdm_staging" };
 const validPlan = { _id: "comment:999:123", plan: { eventId: "123", postId: "202",
-  campaignId: "a".repeat(24), ruleId: "b".repeat(24),
+  campaignId: "a".repeat(24), ruleId: "b".repeat(24), replyIndex: 2,
   actionsNotAuthorized: true, requiresSubscriptionAndQuotaCheck: true } };
 function setup(records) {
   const stored = new Map();
@@ -39,6 +39,7 @@ test("prepares action once without authorizing or dispatching it", async () => {
   assert.equal(saved.authorized, false);
   assert.equal(saved.dispatched, false);
   assert.equal(saved.status, "awaiting_authorization");
+  assert.equal(saved.plan.replyIndex, 2);
 });
 test("rejects plans lacking explicit authorization gate", async () => {
   const state = setup([{ ...validPlan, plan: { ...validPlan.plan, actionsNotAuthorized: false } }]);
