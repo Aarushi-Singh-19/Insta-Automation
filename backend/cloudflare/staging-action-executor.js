@@ -127,7 +127,10 @@ export async function executeStagingActions({ env, MongoClient, fetchImpl, getFo
           .some(k => typeof k === "string" && k.trim() &&
             String(inbox.event.commentText || "").toLowerCase().includes(k.trim().toLowerCase())));
       if (!keyword) { summary.blocked++; continue; }
-      const action = buildCommentActionSpec({ comment: inbox.event, campaign, rule });
+      const action = buildCommentActionSpec({
+        comment: { ...inbox.event, ...(Number.isSafeInteger(plan.replyIndex) ? { replyIndex: plan.replyIndex } : {}) },
+        campaign, rule
+      });
       if (!action.ready) { block(action.reason); continue; }
       let followGateVerified = false;
       let followPrompt = null;
