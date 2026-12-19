@@ -82,9 +82,24 @@ export async function planProductionInbox({ env, MongoClient, limit = 10, claimN
           comment: item.event, campaign: resolved?.campaign, rule: resolved?.rule
         });
         if (decision.matched) {
+          const replies = Array.isArray(resolved?.rule?.replies)
+            ? resolved.rule.replies.map(value => typeof value === "string" ? value.trim() : "").filter(Boolean)
+            : [];
+          let plan = decision.plan;
+          if (replies.length && resolved?.campaign?.settings?.enableReply !== false) {
+            // Allocate one stable slot per accepted comment. Atomic increment
+            // makes rotation safe when multiple webhook workers plan in parallel.
+            const rotation = await db.collection("cloudflare_production_reply_rotation").findOneAndUpdate(
+              { _id: String(plan.campaignId) + ":" + String(plan.ruleId) },
+              { $inc: { nextIndex: 1 }, $setOnInsert: { createdAt: new Date() } },
+              { upsert: true, returnDocument: "before" }
+            );
+            const previous = rotation?.value ?? rotation;
+            plan = { ...plan, replyIndex: Number.isSafeInteger(previous?.nextIndex) ? previous.nextIndex : 0 };
+          }
           await plans.updateOne({ _id: item._id }, { $setOnInsert: {
             _id: item._id, userId: item.userId, accountId: item.accountId,
-            plan: decision.plan, status: "awaiting_authorization",
+            plan, status: "awaiting_authorization",
             authorized: false, createdAt: new Date(), receivedAt: item.receivedAt ?? null
           } }, { upsert: true });
         }
