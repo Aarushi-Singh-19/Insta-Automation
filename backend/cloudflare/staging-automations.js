@@ -61,7 +61,10 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const mediaUrl = asText(input.instagramMediaUrl, 2048);
       const keywords = Array.isArray(input.keywords) ? input.keywords.map(k => asText(k, 100)).filter(Boolean).slice(0, 20) : [];
       const commentReplyEnabled = input.commentReplyEnabled === true;
-      const commentReplyMessage = asText(input.commentReplyMessage, 1000);
+      const commentReplyMessages = Array.isArray(input.commentReplyMessages)
+        ? input.commentReplyMessages.map(reply => asText(reply, 140)).filter(Boolean).slice(0, 3)
+        : asText(input.commentReplyMessage, 140) ? [asText(input.commentReplyMessage, 140)] : [];
+      const commentReplyMessage = commentReplyMessages[0] || "";
       const followGate = input.followGate === true;
       const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
       const dmButtons = Array.isArray(input.dmButtons) ? input.dmButtons.slice(0, 3).map(b => ({
@@ -71,7 +74,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
           !["keyword", "any_comment"].includes(commentTriggerType) || !dmMessage ||
           (triggerType === "specific-post" && !/^\d{5,40}$/.test(mediaId)) ||
           (commentTriggerType === "keyword" && keywords.length === 0) ||
-          (commentReplyEnabled && !commentReplyMessage) ||
+          (commentReplyEnabled && !commentReplyMessages.length) ||
           (mediaUrl && !validUrl(mediaUrl)) ||
           dmButtons.some(b => !b.title || !validUrl(b.url))) {
         return { status: 400, body: { message: "Invalid automation fields" } };
@@ -79,7 +82,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const now = new Date();
       const fields = { triggerType, instagramMediaId: mediaId, instagramMediaUrl: mediaUrl,
         commentTriggerType, keywords, dmMessage, dmButtons, commentReplyEnabled,
-        commentReplyMessage, followGate, followGateMessage, updatedAt: now };
+        commentReplyMessage, commentReplyMessages, followGate, followGateMessage, updatedAt: now };
       const campaignFilter = { userId, $or: [{ automationId: id }, { name: "Automation - " + id }] };
       const session = client.startSession();
       try {
@@ -94,7 +97,8 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
             postId: triggerType === "specific-post" ? mediaId : "",
             triggerType: commentTriggerType,
             triggerKeywords: commentTriggerType === "keyword" ? keywords : [],
-            replies: commentReplyEnabled ? [commentReplyMessage] : [],
+            replyMode: "round_robin",
+            replies: commentReplyEnabled ? commentReplyMessages : [],
             updatedAt: now
           } }, { session });
           await db.collection("campaigns").updateOne({ _id: campaign._id, userId }, { $set: {
@@ -122,7 +126,10 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
     const dmMessage = asText(input.dmMessage, 2000);
     const keywords = Array.isArray(input.keywords) ? input.keywords.map(k => asText(k, 100)).filter(Boolean).slice(0, 20) : [];
     const commentReplyEnabled = input.commentReplyEnabled === true;
-    const commentReplyMessage = asText(input.commentReplyMessage, 1000);
+    const commentReplyMessages = Array.isArray(input.commentReplyMessages)
+      ? input.commentReplyMessages.map(reply => asText(reply, 140)).filter(Boolean).slice(0, 3)
+      : asText(input.commentReplyMessage, 140) ? [asText(input.commentReplyMessage, 140)] : [];
+    const commentReplyMessage = commentReplyMessages[0] || "";
     const followGate = input.followGate === true;
     const mediaUrl = asText(input.instagramMediaUrl, 2048);
     const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
@@ -133,7 +140,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
         !["keyword", "any_comment"].includes(commentTriggerType) ||
         !dmMessage || (triggerType === "specific-post" && !/^\d{5,40}$/.test(mediaId)) ||
         (commentTriggerType === "keyword" && keywords.length === 0) ||
-        (commentReplyEnabled && !commentReplyMessage) ||
+        (commentReplyEnabled && !commentReplyMessages.length) ||
         (mediaUrl && !validUrl(mediaUrl)) ||
         dmButtons.some(b => !b.title || !validUrl(b.url))) {
       return { status: 400, body: { success: false, message: "Invalid automation fields" } };
@@ -151,14 +158,14 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
     const automation = {
       _id: automationId, user: userId, triggerType, instagramMediaId: mediaId,
       instagramMediaUrl: mediaUrl, commentTriggerType, keywords, dmMessage, dmButtons,
-      commentReplyEnabled, commentReplyMessage, followGate, followGateMessage,
+      commentReplyEnabled, commentReplyMessage, commentReplyMessages, followGate, followGateMessage,
       matchType: "any", status: "active", createdAt: now, updatedAt: now
     };
     const rule = {
       _id: ruleId, userId, ruleName: "Automation - " + automationId,
       postId: triggerType === "specific-post" ? mediaId : "",
       triggerType: commentTriggerType, triggerKeywords: commentTriggerType === "keyword" ? keywords : [],
-      replyMode: "single", replies: commentReplyEnabled ? [commentReplyMessage] : [],
+      replyMode: "round_robin", replies: commentReplyEnabled ? commentReplyMessages : [],
       isActive: true, createdAt: now, updatedAt: now
     };
     const campaign = {
