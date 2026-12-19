@@ -20,8 +20,28 @@ useEffect(() => {
 
 const fetchUser = async () => {
   try {
-    const res = await API.get("/auth/me");
-    setUser(res.data.user);
+    let currentUser = (await API.get("/auth/me")).data.user;
+
+    // A Razorpay payment can succeed while its webhook is delayed or rejected.
+    // Reconcile an expired/past-due account against Razorpay's authenticated
+    // API before showing the stale local subscription state. This is idempotent
+    // and does not create a new subscription or charge the customer.
+    if (["expired", "past_due", "halted"].includes(currentUser?.subscriptionStatus)) {
+      try {
+        const reconciliation = await API.post("/billing/reconcile", {});
+        if (reconciliation.data?.success) {
+          currentUser = (await API.get("/auth/me")).data.user;
+          await fetchPaymentHistory();
+        }
+      } catch (reconciliationError) {
+        // Keep the page usable; never prompt the customer to pay again here.
+        console.warn("Existing subscription reconciliation pending", {
+          status: reconciliationError?.response?.status || null
+        });
+      }
+    }
+
+    setUser(currentUser);
   } catch (error) {
     console.log(error);
   }
