@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import {
-  LayoutDashboard, CreditCard, Gift, Settings, CircleUserRound,
+  LayoutDashboard, CreditCard, Settings, CircleUserRound,
   LogOut, ChevronDown, Menu, X, Zap,
 } from "lucide-react";
 
@@ -10,7 +10,6 @@ const navigation = [
   { to: "/automations", label: "Automations", Icon: InstagramSidebarIcon },
   { to: "/accounts", label: "Instagram Accounts", Icon: CircleUserRound },
   { to: "/billing", label: "Billing", Icon: CreditCard },
-  { to: "/referrals", label: "Refer & Earn", Icon: Gift },
   { to: "/settings", label: "Settings", Icon: Settings },
 ];
 
@@ -59,7 +58,7 @@ function DashboardLayout({ children }) {
     <nav aria-label="Main navigation" className="space-y-1">
       {navigation.map(({ to, label, Icon }, index) => {
         const active = location.pathname === to;
-        const showDivider = index === 3;
+        const showDivider = index === 4;
         return (
           <div key={to}>
             {showDivider && (
