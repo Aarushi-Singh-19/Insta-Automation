@@ -11,8 +11,14 @@ export function buildCommentActionSpec({ comment, campaign, rule }) {
   const replyEnabled = settings.enableReply !== false;
   const dmEnabled = settings.enableDM !== false;
   const replies = Array.isArray(rule.replies) ? rule.replies.map(text).filter(Boolean) : [];
-  // Deterministic reply selection avoids differing messages on retries.
-  const replyIndex = replies.length ? [...String(comment.eventId)].reduce((sum, c) => sum + c.charCodeAt(0), 0) % replies.length : 0;
+  // Production planners provide an atomically allocated round-robin slot.
+  // The deterministic fallback keeps isolated/staging callers retry-stable.
+  const fallbackIndex = replies.length
+    ? [...String(comment.eventId)].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % replies.length
+    : 0;
+  const replyIndex = Number.isSafeInteger(comment.replyIndex) && comment.replyIndex >= 0
+    ? comment.replyIndex % Math.max(replies.length, 1)
+    : fallbackIndex;
   const reply = replyEnabled ? replies[replyIndex] || null : null;
   const dmMessage = dmEnabled ? text(settings.dmMessage) : "";
   const buttons = Array.isArray(settings.dmButtons) ? settings.dmButtons : [];
