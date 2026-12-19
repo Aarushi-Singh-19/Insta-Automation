@@ -213,3 +213,51 @@ main .rounded-2xl.border, main .rounded-xl.border, main .rounded-\[28px\].border
 }
 
 .brand-mark{display:inline-flex;width:36px;height:36px;flex:0 0 36px;align-items:center;justify-content:center;border-radius:11px;background:#7652e8;color:#fff;box-shadow:0 2px 5px rgba(86,55,180,.18)}
+
+
+/* Homepage credibility strip — positioned directly under the navigation */
+.trust-strip{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:center;
+  gap:0;
+  padding:25px max(42px,calc((100vw - 1236px)/2));
+  background:#fff;
+  border-top:1px solid #eeeaf4;
+  border-bottom:1px solid #eeeaf4;
+}
+.trust-item{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:13px;
+  min-height:54px;
+  padding:8px 22px;
+  border-right:1px solid #eeeaf4;
+}
+.trust-item:last-child{border-right:0}
+.trust-icon{
+  display:grid;
+  place-items:center;
+  width:40px;
+  height:40px;
+  flex:0 0 40px;
+  border:1px solid #e5def6;
+  border-radius:10px;
+  background:#f7f4ff;
+  color:#7655db;
+}
+.trust-item b{display:block;color:#242033;font-size:12px;font-weight:700;line-height:1.4}
+.trust-item small{display:block;margin-top:4px;color:#817b8d;font-size:9px;line-height:1.5}
+@media(max-width:900px){
+  .trust-strip{padding:20px 24px}
+  .trust-item{justify-content:flex-start;padding:8px 13px}
+}
+@media(max-width:600px){
+  .trust-strip{grid-template-columns:1fr;gap:0;padding:8px 20px}
+  .trust-item{justify-content:flex-start;min-height:62px;padding:10px 4px;border-right:0;border-bottom:1px solid #eeeaf4}
+  .trust-item:last-child{border-bottom:0}
+  .trust-icon{width:36px;height:36px;flex-basis:36px}
+  .trust-item b{font-size:11px}
+  .trust-item small{font-size:8px}
+}
