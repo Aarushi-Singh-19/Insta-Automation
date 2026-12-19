@@ -32,3 +32,15 @@ test("fails closed for inactive rule and invalid comment ID", () => {
   assert.equal(build({ rule: { ...rule, isActive: false } }).ready, false);
   assert.equal(build({ comment: { ...comment, eventId: "invalid" } }).ready, false);
 });
+
+test("uses the planner-assigned round-robin slot for each commenter", () => {
+  const replies = ["reply one", "reply two", "reply three"];
+  const resultFor = replyIndex => build({
+    comment: { ...comment, replyIndex },
+    rule: { ...rule, replies, replyMode: "round_robin" }
+  });
+  assert.equal(resultFor(0).spec.reply.message, "reply one");
+  assert.equal(resultFor(1).spec.reply.message, "reply two");
+  assert.equal(resultFor(2).spec.reply.message, "reply three");
+  assert.equal(resultFor(3).spec.reply.message, "reply one");
+});
