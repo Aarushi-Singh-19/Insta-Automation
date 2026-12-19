@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveProductionComment, planProductionInbox } from "./production-inbox-planner.js";
+import { resolveProductionComment, planProductionInbox, allocateProductionReplyIndex } from "./production-inbox-planner.js";
 
 const userId = "aaaaaaaaaaaaaaaaaaaaaaaa", campaignId = "bbbbbbbbbbbbbbbbbbbbbbbb";
 const ruleId = "cccccccccccccccccccccccc";
@@ -71,4 +71,22 @@ test("production next-post claim is atomic and restricted to the webhook account
   const result = await resolveProductionComment({ db, item, claimNextPost: true });
   assert.equal(result.campaign.triggerType, "specific-post");
   assert.equal(claimed, true);
+});
+
+test("production reply rotation allocates a unique sequential slot per accepted comment", async () => {
+  let nextIndex = 0;
+  const db = { collection(name) {
+    assert.equal(name, "cloudflare_production_reply_rotation");
+    return { async findOneAndUpdate(filter, update, options) {
+      assert.equal(filter._id, campaignId + ":" + ruleId);
+      assert.equal(update.$inc.nextIndex, 1);
+      assert.equal(options.returnDocument, "before");
+      const previous = nextIndex === 0 ? null : { nextIndex };
+      nextIndex++;
+      return previous;
+    } };
+  } };
+  const slots = [];
+  for (let i = 0; i < 5; i++) slots.push(await allocateProductionReplyIndex({ db, campaignId, ruleId }));
+  assert.deepEqual(slots, [0, 1, 2, 3, 4]);
 });
