@@ -39,7 +39,15 @@ function Privacy() {
       <h2>Contact</h2>
 
       <p>
-        Email: aarushisingh19102005@gmail.com
+        For privacy-related questions, email{" "}
+        <a href="mailto:support@triggerdm.in" style={{ color: "inherit", textDecoration: "underline" }}>
+          support@triggerdm.in
+        </a>
+        . Visit our{" "}
+        <a href="/contact" style={{ color: "inherit", textDecoration: "underline" }}>
+          Contact Us
+        </a>{" "}
+        page for support details.
       </p>
     </LegalLayout>
   );
