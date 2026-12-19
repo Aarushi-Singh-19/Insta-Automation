@@ -41,7 +41,8 @@ export async function prepareStagingActionOutbox({ env, MongoClient, limit = 10 
       const write = await outbox.updateOne({ _id: key }, { $setOnInsert: {
         _id: key,
         plan: { eventId: String(plan.eventId), postId: String(plan.postId),
-          campaignId: String(plan.campaignId), ruleId: String(plan.ruleId) },
+          campaignId: String(plan.campaignId), ruleId: String(plan.ruleId),
+          ...(Number.isSafeInteger(plan.replyIndex) && plan.replyIndex >= 0 ? { replyIndex: plan.replyIndex } : {}) },
         status: "awaiting_authorization",
         // Explicitly impossible to dispatch without a separate executor.
         authorized: false, dispatched: false, createdAt: new Date(),
