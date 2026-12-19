@@ -847,42 +847,20 @@ function Automations() {
 
               <div
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "12px",
                   marginTop: "-18px",
                   marginBottom: "24px",
-                  padding: "13px 16px",
+                  padding: "15px 18px",
                   border: "1px solid #E9D5FF",
                   borderRadius: "14px",
                   background: "linear-gradient(110deg, #F7F0FF 0%, #FCF9FF 100%)",
                 }}
               >
-                <div
-                  aria-hidden="true"
-                  style={{
-                    flexShrink: 0,
-                    width: "34px",
-                    height: "34px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    borderRadius: "11px",
-                    background: "#EEE4FF",
-                    color: "#7C3AED",
-                    fontSize: "18px",
-                  }}
-                >
-                  ✨
-                </div>
-                <div>
-                  <p style={{ margin: 0, color: "#3B2465", fontSize: "13px", fontWeight: 700, lineHeight: 1.45 }}>
-                    Turn comments into follower growth
-                  </p>
-                  <p style={{ margin: "2px 0 0", color: "#75658C", fontSize: "12px", lineHeight: 1.5 }}>
-                    Give people a reason to follow before they unlock your DM.
-                  </p>
-                </div>
+                <p style={{ margin: 0, color: "#3B2465", fontSize: "14px", fontWeight: 700, lineHeight: 1.45 }}>
+                  Turn every comment into a chance to gain a follower
+                </p>
+                <p style={{ margin: "3px 0 0", color: "#75658C", fontSize: "12px", lineHeight: 1.5 }}>
+                  Ask viewers to follow before unlocking their DM—and grow your audience with every interaction.
+                </p>
               </div>
 
               {followGate && (
