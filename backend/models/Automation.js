@@ -63,6 +63,12 @@ matchType: {
       default: "",
     },
 
+    commentReplyMessages: {
+      type: [String],
+      default: [],
+      validate: [(replies) => replies.length <= 3, "A maximum of 3 comment replies is allowed"],
+    },
+
     followGate: {
       type: Boolean,
       default: false,
