@@ -221,7 +221,7 @@ main .rounded-2xl.border, main .rounded-xl.border, main .rounded-\[28px\].border
   position:relative;
   isolation:isolate;
   overflow:hidden;
-  padding:42px 24px 38px;
+  padding:52px 24px 48px;
   background:linear-gradient(180deg,#f0edff 0%,#faf9ff 34%,#fff 100%);
 }
 .trust-band::before{
@@ -236,11 +236,11 @@ main .rounded-2xl.border, main .rounded-xl.border, main .rounded-\[28px\].border
   background:radial-gradient(ellipse at 50% 0%,rgba(132,101,226,.10),transparent 68%);
   pointer-events:none;
 }
-.trust-band-inner{width:min(1120px,100%);margin:0 auto}
+.trust-band-inner{width:min(1220px,100%);margin:0 auto}
 .trust-band-label{
-  margin:0 0 23px;
+  margin:0 0 28px;
   color:#827a99;
-  font-size:9px;
+  font-size:11px;
   font-weight:700;
   letter-spacing:.2em;
   text-align:center;
@@ -254,28 +254,28 @@ main .rounded-2xl.border, main .rounded-xl.border, main .rounded-\[28px\].border
   display:flex;
   align-items:center;
   justify-content:center;
-  gap:13px;
-  min-height:58px;
-  padding:5px 24px;
+  gap:16px;
+  min-height:70px;
+  padding:7px 28px;
   border-right:1px solid rgba(114,99,151,.14);
 }
 .trust-band-item:last-child{border-right:0}
 .trust-band-symbol{
   display:grid;
   place-items:center;
-  width:39px;
-  height:39px;
-  flex:0 0 39px;
+  width:48px;
+  height:48px;
+  flex:0 0 48px;
   border-radius:50%;
   background:rgba(118,85,219,.09);
   color:#7655db;
 }
-.trust-band-item b{display:block;color:#282438;font-size:12px;font-weight:700;line-height:1.4}
-.trust-band-item small{display:block;margin-top:4px;color:#827d8d;font-size:9px;line-height:1.5}
+.trust-band-item b{display:block;color:#282438;font-size:14px;font-weight:700;line-height:1.4}
+.trust-band-item small{display:block;margin-top:4px;color:#827d8d;font-size:11px;line-height:1.5}
 @media(max-width:760px){
-  .trust-band{padding:30px 20px 26px}
-  .trust-band-label{margin-bottom:15px}
-  .trust-band-row{grid-template-columns:1fr;max-width:440px;margin:0 auto}
-  .trust-band-item{justify-content:flex-start;min-height:57px;padding:9px 8px;border-right:0;border-bottom:1px solid rgba(114,99,151,.12)}
+   .trust-band{padding:36px 20px 32px}
+   .trust-band-label{margin-bottom:19px}
+  .trust-band-row{grid-template-columns:1fr;max-width:480px;margin:0 auto}
+  .trust-band-item{justify-content:flex-start;min-height:66px;padding:10px 8px;border-right:0;border-bottom:1px solid rgba(114,99,151,.12)}
   .trust-band-item:last-child{border-bottom:0}
 }
