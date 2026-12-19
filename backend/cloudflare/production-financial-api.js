@@ -70,7 +70,17 @@ export async function handleProductionFinancialApi({ request, env, MongoClient, 
     const result = await handle({ env: financialEnv(env), MongoClient, fetchImpl, request, userId,
       method, body, admin: path.includes("/admin/"), payoutId });
     return json(result.data, result.status);
-  } catch {
+  } catch (error) {
+    // Keep production webhook failures diagnosable without logging payloads,
+    // signatures, credentials, payment IDs, or customer data.
+    console.error("Production financial webhook handler failed", {
+      category: error?.name || "Error",
+      code: error?.code ?? null,
+      codeName: error?.codeName ?? null,
+      status: Number.isInteger(error?.status) ? error.status : null,
+      reason: typeof error?.message === "string" &&
+        /^[A-Z0-9_]{3,80}$/.test(error.message) ? error.message : "UNCLASSIFIED_FAILURE"
+    });
     return json({ success: false, message: "Financial service unavailable" }, 503);
   }
 }
