@@ -14,6 +14,7 @@ const createAutomation = async (req, res) => {
       dmButtons = [],
       commentReplyEnabled,
       commentReplyMessage,
+      commentReplyMessages = [],
       followGate,
       followGateMessage = "Please follow our profile to unlock your DM! 💖",
     } = req.body;
@@ -30,6 +31,10 @@ const createAutomation = async (req, res) => {
           )
       : [];
 
+    const normalizedCommentReplies = Array.isArray(commentReplyMessages)
+      ? commentReplyMessages.map((reply) => typeof reply === "string" ? reply.trim().slice(0, 140) : "").filter(Boolean).slice(0, 3)
+      : commentReplyMessage ? [String(commentReplyMessage).trim().slice(0, 140)] : [];
+
     const automation = await Automation.create({
       user: req.user.id,
       triggerType,
@@ -40,7 +45,8 @@ const createAutomation = async (req, res) => {
       dmMessage,
       dmButtons: normalizedButtons,
       commentReplyEnabled,
-      commentReplyMessage,
+      commentReplyMessage: normalizedCommentReplies[0] || "",
+      commentReplyMessages: normalizedCommentReplies,
       followGate,
       followGateMessage,
     });
@@ -55,11 +61,8 @@ const createAutomation = async (req, res) => {
       triggerType: commentTriggerType,
       triggerKeywords:
         commentTriggerType === "keyword" ? keywords || [] : [],
-      replyMode: "single",
-      replies:
-        commentReplyEnabled && commentReplyMessage
-          ? [commentReplyMessage]
-          : [],
+      replyMode: "round_robin",
+      replies: commentReplyEnabled ? normalizedCommentReplies : [],
       isActive: automation.status === "active",
     });
 
@@ -167,6 +170,9 @@ const updateAutomation = async (req, res) => {
     const dmButtons = Array.isArray(automation.dmButtons)
       ? automation.dmButtons.slice(0, 3)
       : [];
+    const commentReplies = Array.isArray(automation.commentReplyMessages)
+      ? automation.commentReplyMessages.map((reply) => String(reply || "").trim()).filter(Boolean).slice(0, 3)
+      : automation.commentReplyMessage ? [automation.commentReplyMessage] : [];
 
     // Some older campaigns predate the automationId link. Match those by
     // their existing deterministic name so editing the automation also
@@ -187,6 +193,7 @@ const updateAutomation = async (req, res) => {
           "settings.enableDM": Boolean(
             automation.dmMessage && automation.dmMessage.trim()
           ),
+          "settings.enableReply": Boolean(automation.commentReplyEnabled && commentReplies.length),
           instagramMediaUrl: automation.instagramMediaUrl || "",
           "gate.gateType": automation.followGate ? "FOLLOW" : "NONE",
           "gate.status": automation.followGate ? "enabled" : "disabled",
@@ -197,6 +204,16 @@ const updateAutomation = async (req, res) => {
       },
       { new: true }
     );
+
+    if (campaign?.ruleIds?.[0]) {
+      await Rule.findOneAndUpdate(
+        { _id: campaign.ruleIds[0], userId: req.user.id },
+        { $set: {
+          replyMode: "round_robin",
+          replies: automation.commentReplyEnabled ? commentReplies : [],
+        } }
+      );
+    }
 
     console.log("AUTOMATION UPDATE SYNC:", {
       automationId: automation._id,
