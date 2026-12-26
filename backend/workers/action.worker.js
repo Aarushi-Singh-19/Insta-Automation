@@ -9,6 +9,7 @@ const connectDB = require("../config/db");
 
 
 const { Worker } = require("bullmq");
+const actionQueue = require("../queues/action.queue");
 
 const {
   getUserSubscriptionAccess,
@@ -75,8 +76,8 @@ const startWorker = async () => {
           Automation.findOne({ _id: followUpDelivery.automationId, user: userId, status: "active", followUpEnabled: true }),
           Campaign.findOne({ _id: followUpDelivery.campaignId, userId, status: "active" }),
         ]);
-        const replyAgeMs = Date.now() - new Date(followUpDelivery.lastReplyAt).getTime();
-        if (!automation || !campaign || replyAgeMs < 0 || replyAgeMs >= 24 * 60 * 60 * 1000 ||
+        const initialDmAgeMs = Date.now() - new Date(followUpDelivery.initialDmSentAt).getTime();
+        if (!automation || !campaign || initialDmAgeMs < 0 || initialDmAgeMs >= 24 * 60 * 60 * 1000 ||
             !automation.followUpMessage?.trim() || automation.followUpMessage.trim() !== followUpDelivery.message) {
           await FollowUpDelivery.updateOne({ _id: followUpDelivery._id, status: "scheduled" }, { $set: { status: "cancelled" } });
           return { success: false, skipped: true, reason: "FOLLOW_UP_WINDOW_OR_AUTOMATION_INVALID" };
@@ -169,6 +170,14 @@ if (!user || !hasAccess) {
         };
 
         try {
+          // BullMQ retries a failed follow-up with the same deterministic event ID.
+          // Re-queue its failed action log so the retry can claim it again.
+          if (job.name === "process-follow-up-dm") {
+            await ActionLog.updateOne(
+              { ...currentLogQuery, status: "failed" },
+              { $set: { status: "queued", updatedAt: new Date() } }
+            );
+          }
           console.log(
             "⚡ Executing action:",
             currentAction
@@ -365,6 +374,90 @@ if (!user || !hasAccess) {
           );
           if (job.name === "process-follow-up-dm" && followUpDelivery) {
             await FollowUpDelivery.updateOne({ _id: followUpDelivery._id, status: "scheduled" }, { $set: { status: "sent" } });
+          }
+
+          // Schedule the optional follow-up immediately after the initial
+          // comment-triggered DM succeeds. A recipient reply is NOT required.
+          if (
+            currentAction.type === "send_dm" &&
+            job.name !== "process-follow-up-dm" &&
+            !job.data.isSimulation &&
+            job.data.automationId &&
+            job.data.recipientId &&
+            igAccount?.instagramBusinessId
+          ) {
+            const [automation, activeCampaign] = await Promise.all([
+              Automation.findOne({
+                _id: job.data.automationId,
+                user: userId,
+                status: "active",
+                followUpEnabled: true,
+              }),
+              Campaign.findOne({ _id: campaignId, userId, status: "active" }),
+            ]);
+            if (automation?.followUpMessage?.trim() && activeCampaign) {
+              const initialDmSentAt = new Date();
+              const delayMinutes = [1, 15, 30].includes(Number(automation.followUpDelayMinutes))
+                ? Number(automation.followUpDelayMinutes)
+                : 15;
+              const dueAt = new Date(initialDmSentAt.getTime() + delayMinutes * 60 * 1000);
+              const delivery = await FollowUpDelivery.findOneAndUpdate(
+                { automationId: automation._id, recipientId: String(job.data.recipientId) },
+                {
+                  $setOnInsert: {
+                    automationId: automation._id,
+                    campaignId: activeCampaign._id,
+                    userId: String(userId),
+                    recipientId: String(job.data.recipientId),
+                    instagramBusinessId: String(igAccount.instagramBusinessId),
+                    sourceDmEventId: String(commentId),
+                    initialDmSentAt,
+                    dueAt,
+                    message: automation.followUpMessage.trim(),
+                    status: "scheduled",
+                  },
+                },
+                { upsert: true, new: true, setDefaultsOnInsert: true }
+              );
+              if (delivery.status === "scheduled" && !delivery.jobId) {
+                const followUpJob = await actionQueue.add(
+                  "process-follow-up-dm",
+                  {
+                    followUpDeliveryId: String(delivery._id),
+                    userId: String(userId),
+                    campaignId: String(activeCampaign._id),
+                    automationId: String(automation._id),
+                    recipientId: String(job.data.recipientId),
+                    instagramBusinessId: String(igAccount.instagramBusinessId),
+                    action: {
+                      type: "send_dm",
+                      recipientId: String(job.data.recipientId),
+                      message: delivery.message,
+                      username: job.data.username || "there",
+                    },
+                    commentId: `followup:${delivery._id}`,
+                    isGateResume: true,
+                  },
+                  {
+                    jobId: `followup-${delivery._id}`,
+                    delay: Math.max(0, dueAt.getTime() - Date.now()),
+                    attempts: 3,
+                    backoff: { type: "exponential", delay: 5000 },
+                    removeOnComplete: 1000,
+                    removeOnFail: 5000,
+                  }
+                );
+                await FollowUpDelivery.updateOne(
+                  { _id: delivery._id, jobId: { $exists: false } },
+                  { $set: { jobId: String(followUpJob.id) } }
+                );
+                console.log("FOLLOW-UP DM SCHEDULED AFTER INITIAL DM", {
+                  deliveryId: String(delivery._id),
+                  dueAt: dueAt.toISOString(),
+                  delayMinutes,
+                });
+              }
+            }
           }
 
           console.log(
