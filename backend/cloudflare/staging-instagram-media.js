@@ -48,7 +48,7 @@ export async function listStagingInstagramMedia({ env, MongoClient, authenticate
   }
 
   const query = String(search).trim().toLowerCase().slice(0, 256);
-  const normalize = value => String(value || "").split(/[?#]/)[0].replace(/\\/+$/, "").toLowerCase();
+  const normalize = value => String(value || "").split(/[?#]/)[0].replace(/\/+$/, "").toLowerCase();
   const results = [];
   // Use the connected professional account ID and a pinned Graph API version.
   let next = new URL(`https://graph.instagram.com/v25.0/${encodeURIComponent(account.instagramBusinessId)}/media`);
