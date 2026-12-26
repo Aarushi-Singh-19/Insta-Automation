@@ -81,6 +81,10 @@ matchType: {
       maxlength: 640,
     },
 
+    followUpEnabled: { type: Boolean, default: false },
+    followUpDelayMinutes: { type: Number, enum: [1, 15, 30], default: 15 },
+    followUpMessage: { type: String, default: "", trim: true, maxlength: 1000 },
+
     status: {
       type: String,
       enum: ["active", "paused"],

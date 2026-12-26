@@ -284,6 +284,8 @@ if (!gateResult.continueWorkflow) {
       ruleId: matchedRule._id,
 
       userId: campaign.userId,
+      automationId: campaign.automationId || undefined,
+      instagramBusinessId: instagramAccount.instagramBusinessId,
 
       postId,
 

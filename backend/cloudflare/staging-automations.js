@@ -67,6 +67,10 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const commentReplyMessage = commentReplyMessages[0] || "";
       const followGate = input.followGate === true;
       const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
+      const followUpEnabled = input.followUpEnabled === true;
+      const followUpDelayMinutes = [1, 15, 30].includes(Number(input.followUpDelayMinutes)) ? Number(input.followUpDelayMinutes) : 15;
+      const followUpMessage = asText(input.followUpMessage, 1000);
+      if (followUpEnabled && !followUpMessage) return { status: 400, body: { message: "Follow-up message is required when enabled" } };
       const dmButtons = Array.isArray(input.dmButtons) ? input.dmButtons.slice(0, 3).map(b => ({
         title: asText(b?.title, 20), url: asText(b?.url, 2048)
       })) : [];
@@ -82,7 +86,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const now = new Date();
       const fields = { triggerType, instagramMediaId: mediaId, instagramMediaUrl: mediaUrl,
         commentTriggerType, keywords, dmMessage, dmButtons, commentReplyEnabled,
-        commentReplyMessage, commentReplyMessages, followGate, followGateMessage, updatedAt: now };
+        commentReplyMessage, commentReplyMessages, followGate, followGateMessage, followUpEnabled, followUpDelayMinutes, followUpMessage, updatedAt: now };
       const campaignFilter = { userId, $or: [{ automationId: id }, { name: "Automation - " + id }] };
       const session = client.startSession();
       try {
@@ -106,6 +110,9 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
             postIds: triggerType === "specific-post" ? [mediaId] : [],
             "settings.dmMessage": dmMessage, "settings.dmButtons": dmButtons,
             "settings.enableDM": true, "settings.enableReply": commentReplyEnabled,
+            "settings.followUpEnabled": followUpEnabled,
+            "settings.followUpDelayMinutes": followUpDelayMinutes,
+            "settings.followUpMessage": followUpMessage,
             "gate.gateType": followGate ? "FOLLOW" : "NONE",
             "gate.status": followGate ? "enabled" : "disabled",
             "gate.openingMessage": followGate ? followGateMessage : "",
@@ -133,6 +140,10 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
     const followGate = input.followGate === true;
     const mediaUrl = asText(input.instagramMediaUrl, 2048);
     const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
+    const followUpEnabled = input.followUpEnabled === true;
+    const followUpDelayMinutes = [1, 15, 30].includes(Number(input.followUpDelayMinutes)) ? Number(input.followUpDelayMinutes) : 15;
+    const followUpMessage = asText(input.followUpMessage, 1000);
+    if (followUpEnabled && !followUpMessage) return { status: 400, body: { success: false, message: "Follow-up message is required when enabled" } };
     const dmButtons = Array.isArray(input.dmButtons) ? input.dmButtons.slice(0, 3).map(b => ({
       title: asText(b?.title, 20), url: asText(b?.url, 2048)
     })) : [];
@@ -159,6 +170,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       _id: automationId, user: userId, triggerType, instagramMediaId: mediaId,
       instagramMediaUrl: mediaUrl, commentTriggerType, keywords, dmMessage, dmButtons,
       commentReplyEnabled, commentReplyMessage, commentReplyMessages, followGate, followGateMessage,
+      followUpEnabled, followUpDelayMinutes, followUpMessage,
       matchType: "any", status: "active", createdAt: now, updatedAt: now
     };
     const rule = {
@@ -173,7 +185,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       triggerType, instagramMediaId: mediaId, instagramMediaUrl: mediaUrl, instagramAccountId: String(account.instagramBusinessId || ""),
       postIds: triggerType === "specific-post" ? [mediaId] : [],
       status: "active", ruleIds: [ruleId],
-      settings: { enableDM: true, enableReply: commentReplyEnabled, dmMessage, dmButtons, minDelaySeconds: 10, maxDelaySeconds: 40 },
+      settings: { enableDM: true, enableReply: commentReplyEnabled, dmMessage, dmButtons, followUpEnabled, followUpDelayMinutes, followUpMessage, minDelaySeconds: 10, maxDelaySeconds: 40 },
       gate: { gateType: followGate ? "FOLLOW" : "NONE", status: followGate ? "enabled" : "disabled",
         openingMessage: followGate ? followGateMessage : "", buttonText: "I'm Following" },
       metrics: { commentsProcessed: 0, repliesSent: 0, dmsSent: 0, errors: 0 },

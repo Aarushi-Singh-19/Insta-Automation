@@ -31,6 +31,9 @@ function Automations() {
 
   const [followGate, setFollowGate] = useState(false);
   const [followGateMessage, setFollowGateMessage] = useState("Please follow our profile to unlock your DM! 💖");
+  const [followUpEnabled, setFollowUpEnabled] = useState(false);
+  const [followUpDelayMinutes, setFollowUpDelayMinutes] = useState(15);
+  const [followUpMessage, setFollowUpMessage] = useState("");
   const [selectedPostUrl, setSelectedPostUrl] = useState("");
 
   const [automations, setAutomations] = useState([]);
@@ -90,6 +93,11 @@ function Automations() {
         return;
       }
 
+      if (followUpEnabled && !followUpMessage.trim()) {
+        alert("Enter the follow-up message or turn the feature off.");
+        return;
+      }
+
       const token = localStorage.getItem("token") || sessionStorage.getItem("token");
 
       const normalizedCommentReplies = commentReplyMessages
@@ -123,6 +131,9 @@ function Automations() {
         commentReplyMessage: normalizedCommentReplies[0] || "",
         followGate,
         followGateMessage,
+        followUpEnabled,
+        followUpDelayMinutes,
+        followUpMessage,
       };
 
       console.log("Automation Data:", automationData);
@@ -172,6 +183,9 @@ function Automations() {
       setCommentReplyMessages(DEFAULT_COMMENT_REPLIES);
       setFollowGate(false);
       setFollowGateMessage("Please follow our profile to unlock your DM! 💖");
+      setFollowUpEnabled(false);
+      setFollowUpDelayMinutes(15);
+      setFollowUpMessage("");
       setSelectedPostId("");
       setSelectedPostUrl("");
 
@@ -249,6 +263,9 @@ function Automations() {
 
     setFollowGate(automation.followGate);
     setFollowGateMessage(automation.followGateMessage || "Please follow our profile to unlock your DM! 💖");
+    setFollowUpEnabled(automation.followUpEnabled === true);
+    setFollowUpDelayMinutes([1, 15, 30].includes(Number(automation.followUpDelayMinutes)) ? Number(automation.followUpDelayMinutes) : 15);
+    setFollowUpMessage(automation.followUpMessage || "");
 
     setShowForm(true);
   };
@@ -732,6 +749,23 @@ function Automations() {
                   boxSizing: "border-box",
                 }}
               />
+
+              <section style={{ margin: "0 0 24px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
+                  <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
+                  Send a follow-up DM when the person replies
+                </label>
+                <p style={{ margin: "8px 0 14px", color: "#6B7280", fontSize: "13px" }}>The timer starts only after they reply to your first DM. No reply means no follow-up.</p>
+                {followUpEnabled && <>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Send after their reply</label>
+                  <select value={followUpDelayMinutes} onChange={(e) => setFollowUpDelayMinutes(Number(e.target.value))} style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", marginBottom: "12px" }}>
+                    <option value={1}>1 minute</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option>
+                  </select>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Follow-up message</label>
+                  <textarea value={followUpMessage} onChange={(e) => setFollowUpMessage(e.target.value)} maxLength={1000} placeholder="Write the follow-up message..." style={{ width: "100%", minHeight: "100px", padding: "12px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
+                  <p style={{ margin: "5px 0 0", fontSize: "12px", color: "#6B7280" }}>{followUpMessage.length}/1000 characters · one follow-up per person per automation</p>
+                </>}
+              </section>
 
               <section
                 style={{

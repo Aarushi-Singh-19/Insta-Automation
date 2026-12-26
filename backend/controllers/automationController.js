@@ -17,7 +17,14 @@ const createAutomation = async (req, res) => {
       commentReplyMessages = [],
       followGate,
       followGateMessage = "Please follow our profile to unlock your DM! 💖",
+      followUpEnabled = false,
+      followUpDelayMinutes = 15,
+      followUpMessage = "",
     } = req.body;
+
+    if (followUpEnabled === true && !String(followUpMessage || "").trim()) {
+      return res.status(400).json({ success: false, error: "Follow-up message is required when enabled" });
+    }
 
     // 1. Save the automation.
     const normalizedButtons = Array.isArray(dmButtons)
@@ -49,6 +56,9 @@ const createAutomation = async (req, res) => {
       commentReplyMessages: normalizedCommentReplies,
       followGate,
       followGateMessage,
+      followUpEnabled: followUpEnabled === true,
+      followUpDelayMinutes: [1, 15, 30].includes(Number(followUpDelayMinutes)) ? Number(followUpDelayMinutes) : 15,
+      followUpMessage: String(followUpMessage || "").trim().slice(0, 1000),
     });
 
     console.log("✅ Automation Saved:", automation._id);
@@ -85,6 +95,9 @@ const createAutomation = async (req, res) => {
         enableReply: Boolean(commentReplyEnabled && commentReplyMessage),
         dmMessage: dmMessage || "",
         dmButtons: normalizedButtons,
+        followUpEnabled: followUpEnabled === true,
+        followUpDelayMinutes: [1, 15, 30].includes(Number(followUpDelayMinutes)) ? Number(followUpDelayMinutes) : 15,
+        followUpMessage: String(followUpMessage || "").trim().slice(0, 1000),
       },
       gate: {
         gateType: followGate ? "FOLLOW" : "NONE",
@@ -152,12 +165,15 @@ const deleteAutomation = async (req, res) => {
 
 const updateAutomation = async (req, res) => {
   try {
+    if (req.body.followUpEnabled === true && !String(req.body.followUpMessage || "").trim()) {
+      return res.status(400).json({ success: false, error: "Follow-up message is required when enabled" });
+    }
     const automation = await Automation.findOneAndUpdate(
       {
         _id: req.params.id,
         user: req.user.id,
       },
-      req.body,
+      { ...req.body, followUpEnabled: req.body.followUpEnabled === true, followUpDelayMinutes: [1, 15, 30].includes(Number(req.body.followUpDelayMinutes)) ? Number(req.body.followUpDelayMinutes) : 15, followUpMessage: String(req.body.followUpMessage || "").trim().slice(0, 1000) },
       { new: true, runValidators: true }
     );
 
@@ -193,6 +209,9 @@ const updateAutomation = async (req, res) => {
           "settings.enableDM": Boolean(
             automation.dmMessage && automation.dmMessage.trim()
           ),
+          "settings.followUpEnabled": automation.followUpEnabled === true,
+          "settings.followUpDelayMinutes": automation.followUpDelayMinutes || 15,
+          "settings.followUpMessage": automation.followUpMessage || "",
           "settings.enableReply": Boolean(automation.commentReplyEnabled && commentReplies.length),
           instagramMediaUrl: automation.instagramMediaUrl || "",
           "gate.gateType": automation.followGate ? "FOLLOW" : "NONE",

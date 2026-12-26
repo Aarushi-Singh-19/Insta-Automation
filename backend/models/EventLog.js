@@ -25,6 +25,9 @@ campaignId: {
     actionType: {
       type: String,
     },
+    recipientId: { type: String, index: true },
+    instagramBusinessId: { type: String, index: true },
+    automationId: { type: mongoose.Schema.Types.ObjectId, ref: "Automation", index: true },
 
 status: {
   type: String,

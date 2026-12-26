@@ -20,6 +20,9 @@ const ActionService = require("../services/action.service");
 const FailedJob = require("../models/failedJob.model");
 const ActionLog = require("../models/EventLog");
 const InstagramAccount = require("../models/InstagramAccount.js");
+const FollowUpDelivery = require("../models/FollowUpDelivery");
+const Automation = require("../models/Automation");
+const Campaign = require("../models/campaign.model");
 
 const { classifyError } = require("../utils/errorClassifier");
 
@@ -60,6 +63,25 @@ const startWorker = async () => {
         userId,
         isGateResume,
       } = job.data;
+
+      let followUpDelivery = null;
+      if (job.name === "process-follow-up-dm") {
+        followUpDelivery = await FollowUpDelivery.findOne({ _id: job.data.followUpDeliveryId, status: "scheduled" });
+        if (!followUpDelivery || String(followUpDelivery.recipientId) !== String(job.data.recipientId) ||
+            String(followUpDelivery.instagramBusinessId) !== String(job.data.instagramBusinessId)) {
+          return { success: false, skipped: true, reason: "FOLLOW_UP_NOT_ELIGIBLE" };
+        }
+        const [automation, campaign] = await Promise.all([
+          Automation.findOne({ _id: followUpDelivery.automationId, user: userId, status: "active", followUpEnabled: true }),
+          Campaign.findOne({ _id: followUpDelivery.campaignId, userId, status: "active" }),
+        ]);
+        const replyAgeMs = Date.now() - new Date(followUpDelivery.lastReplyAt).getTime();
+        if (!automation || !campaign || replyAgeMs < 0 || replyAgeMs >= 24 * 60 * 60 * 1000 ||
+            !automation.followUpMessage?.trim() || automation.followUpMessage.trim() !== followUpDelivery.message) {
+          await FollowUpDelivery.updateOne({ _id: followUpDelivery._id, status: "scheduled" }, { $set: { status: "cancelled" } });
+          return { success: false, skipped: true, reason: "FOLLOW_UP_WINDOW_OR_AUTOMATION_INVALID" };
+        }
+      }
 
       console.log("WORKER USER ID:", userId);
       console.log("WORKER USER ID TYPE:", typeof userId);
@@ -176,6 +198,9 @@ if (!user || !hasAccess) {
                   ruleId,
                   userId,
                   actionType: currentAction.type,
+                  recipientId: job.data.recipientId || currentAction.recipientId || undefined,
+                  instagramBusinessId: job.data.instagramBusinessId || undefined,
+                  automationId: job.data.automationId || undefined,
                   metricsUpdated: false,
                   createdAt: new Date(),
                 },
@@ -338,6 +363,9 @@ if (!user || !hasAccess) {
               },
             }
           );
+          if (job.name === "process-follow-up-dm" && followUpDelivery) {
+            await FollowUpDelivery.updateOne({ _id: followUpDelivery._id, status: "scheduled" }, { $set: { status: "sent" } });
+          }
 
           console.log(
             `✅ Action permanently marked SUCCESS: ${commentId} / ${currentAction.type}`
