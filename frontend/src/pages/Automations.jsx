@@ -760,11 +760,11 @@ function Automations() {
               <section style={{ margin: "0 0 24px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
                 <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
                   <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
-                  Send a follow-up DM even if they do not reply
+                  Send a follow-up DM after the recipient replies
                 </label>
-                <p style={{ margin: "8px 0 14px", color: "#6B7280", fontSize: "13px" }}>The follow-up is scheduled after the initial comment-triggered DM is successfully sent. It will be delivered after your selected delay, even if the person does not reply, as long as it remains within Instagram’s 24-hour messaging window.</p>
+                <p style={{ margin: "8px 0 14px", color: "#6B7280", fontSize: "13px" }}>Instagram allows one private reply to a comment. A follow-up can only be sent after the recipient replies to that message. The delay starts after their reply.</p>
                 {followUpEnabled && <>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Send after the initial DM</label>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Send after their reply</label>
                   <select value={followUpDelayMinutes} onChange={(e) => setFollowUpDelayMinutes(Number(e.target.value))} style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", marginBottom: "12px" }}>
                     <option value={1}>1 minute</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option>
                   </select>
