@@ -54,6 +54,7 @@ class ActionBuilderService {
         recipientId,
         message: dmMessage,
         buttons: campaign.settings?.dmButtons || [],
+        followUpPromptEnabled: campaign.settings?.followUpEnabled === true,
         campaignId: campaign._id,
         ruleId: rule._id,
       });
