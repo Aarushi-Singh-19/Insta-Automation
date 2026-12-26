@@ -114,7 +114,6 @@ async sendDM(action, context = {}) {
 
     message,
     buttons: action.buttons || [],
-    followUpPromptEnabled: action.followUpPromptEnabled === true,
   });
 }
 }
