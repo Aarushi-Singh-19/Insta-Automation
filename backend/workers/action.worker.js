@@ -76,8 +76,9 @@ const startWorker = async () => {
           Automation.findOne({ _id: followUpDelivery.automationId, user: userId, status: "active", followUpEnabled: true }),
           Campaign.findOne({ _id: followUpDelivery.campaignId, userId, status: "active" }),
         ]);
-        const replyAgeMs = Date.now() - new Date(followUpDelivery.lastReplyAt).getTime();
-        if (!automation || !campaign || replyAgeMs < 0 || replyAgeMs >= 24 * 60 * 60 * 1000 ||
+        const windowStartedAt = new Date(followUpDelivery.windowStartedAt).getTime();
+        const windowAgeMs = Date.now() - windowStartedAt;
+        if (!automation || !campaign || !Number.isFinite(windowStartedAt) || windowAgeMs < 0 || windowAgeMs >= 24 * 60 * 60 * 1000 ||
             !automation.followUpMessage?.trim() || automation.followUpMessage.trim() !== followUpDelivery.message) {
           await FollowUpDelivery.updateOne({ _id: followUpDelivery._id, status: "scheduled" }, { $set: { status: "cancelled" } });
           return { success: false, skipped: true, reason: "FOLLOW_UP_WINDOW_OR_AUTOMATION_INVALID" };
@@ -376,8 +377,36 @@ if (!user || !hasAccess) {
             await FollowUpDelivery.updateOne({ _id: followUpDelivery._id, status: "scheduled" }, { $set: { status: "sent" } });
           }
 
-          // Follow-up messages are scheduled only from a genuine inbound reply webhook.
-          // Instagram does not permit a second message to a non-responsive commenter.
+          // Schedule after initial comment private-reply succeeds. The comment
+          // starts the 24-hour standard messaging window; never queue beyond it.
+          if (job.name === "process-comment" && currentAction.type === "send_dm" && job.data.automationId && job.data.recipientId && job.data.instagramBusinessId) {
+            const automation = await Automation.findOne({ _id: job.data.automationId, user: userId, status: "active", followUpEnabled: true });
+            if (automation && automation.followUpMessage?.trim()) {
+              const delayMinutes = [1, 15, 30].includes(Number(automation.followUpDelayMinutes)) ? Number(automation.followUpDelayMinutes) : 15;
+              const windowStartedAt = new Date(job.data.receivedAt || Date.now());
+              const dueAt = new Date(Date.now() + delayMinutes * 60 * 1000);
+              const windowEndsAt = new Date(windowStartedAt.getTime() + 24 * 60 * 60 * 1000);
+              if (dueAt < windowEndsAt) {
+                const delivery = await FollowUpDelivery.findOneAndUpdate(
+                  { automationId: automation._id, recipientId: String(job.data.recipientId) },
+                  { $setOnInsert: { automationId: automation._id, campaignId, userId: String(userId), recipientId: String(job.data.recipientId), instagramBusinessId: String(job.data.instagramBusinessId), sourceDmEventId: String(commentId), initialDmSentAt: new Date(), windowStartedAt, dueAt, message: automation.followUpMessage.trim(), status: "scheduled" } },
+                  { upsert: true, new: true, setDefaultsOnInsert: true }
+                );
+                if (delivery.status === "scheduled" && !delivery.jobId) {
+                  const followUpJob = await actionQueue.add("process-follow-up-dm", {
+                    followUpDeliveryId: String(delivery._id), userId: String(userId), campaignId: String(campaignId), automationId: String(automation._id),
+                    recipientId: String(job.data.recipientId), instagramBusinessId: String(job.data.instagramBusinessId),
+                    action: { type: "send_dm", recipientId: String(job.data.recipientId), message: delivery.message, username: job.data.username || "there" },
+                    commentId: "followup:" + String(delivery._id), isGateResume: true,
+                  }, { jobId: "followup-" + String(delivery._id), delay: Math.max(0, dueAt.getTime() - Date.now()), attempts: 3, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: 1000, removeOnFail: 5000 });
+                  await FollowUpDelivery.updateOne({ _id: delivery._id, jobId: { $exists: false } }, { $set: { jobId: String(followUpJob.id) } });
+                  console.log("FOLLOW-UP SCHEDULED FROM COMMENT:", { automationId: String(automation._id), recipientId: String(job.data.recipientId), delayMinutes, dueAt, windowEndsAt });
+                }
+              } else {
+                console.warn("FOLLOW-UP NOT SCHEDULED: outside 24-hour comment window", { commentId, dueAt, windowEndsAt });
+              }
+            }
+          }
 
           console.log(
             `✅ Action permanently marked SUCCESS: ${commentId} / ${currentAction.type}`
