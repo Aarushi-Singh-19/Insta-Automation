@@ -32,8 +32,7 @@ function Automations() {
   const [followGate, setFollowGate] = useState(false);
   const [followGateMessage, setFollowGateMessage] = useState("Please follow our profile to unlock your DM! 💖");
   const [followUpEnabled, setFollowUpEnabled] = useState(false);
-  const [followUpDelayMinutes, setFollowUpDelayMinutes] = useState(15);
-  const [followUpMessage, setFollowUpMessage] = useState("");
+  const [followUpMessages, setFollowUpMessages] = useState([{ id: 1, delayMinutes: 120, message: "" }]);
   const [selectedPostUrl, setSelectedPostUrl] = useState("");
 
   const [automations, setAutomations] = useState([]);
@@ -94,8 +93,19 @@ function Automations() {
         return;
       }
 
-      if (followUpEnabled && !followUpMessage.trim()) {
-        alert("Enter the follow-up message or turn the feature off.");
+      const normalizedFollowUps = followUpMessages
+        .map((item) => ({ delayMinutes: Number(item.delayMinutes), message: item.message.trim() }))
+        .filter((item) => item.message);
+      if (followUpEnabled && (!normalizedFollowUps.length ||
+          normalizedFollowUps.length !== followUpMessages.length ||
+          normalizedFollowUps.some((item, index) => !Number.isInteger(item.delayMinutes) ||
+            item.delayMinutes < 1 || item.delayMinutes > 1439 ||
+            (index > 0 && item.delayMinutes <= normalizedFollowUps[index - 1].delayMinutes)))) {
+        alert("Add a message for every follow-up and use increasing delays between 1 minute and 23 hours 59 minutes.");
+        return;
+      }
+      if (normalizedFollowUps.length > 5) {
+        alert("You can add up to 5 follow-up messages.");
         return;
       }
 
@@ -133,8 +143,7 @@ function Automations() {
         followGate,
         followGateMessage,
         followUpEnabled,
-        followUpDelayMinutes,
-        followUpMessage,
+        followUpMessages: normalizedFollowUps,
       };
 
       console.log("Automation Data:", automationData);
@@ -185,8 +194,7 @@ function Automations() {
       setFollowGate(false);
       setFollowGateMessage("Please follow our profile to unlock your DM! 💖");
       setFollowUpEnabled(false);
-      setFollowUpDelayMinutes(15);
-      setFollowUpMessage("");
+      setFollowUpMessages([{ id: 1, delayMinutes: 120, message: "" }]);
       setSelectedPostId("");
       setSelectedPostUrl("");
 
@@ -265,8 +273,14 @@ function Automations() {
     setFollowGate(automation.followGate);
     setFollowGateMessage(automation.followGateMessage || "Please follow our profile to unlock your DM! 💖");
     setFollowUpEnabled(automation.followUpEnabled === true);
-    setFollowUpDelayMinutes([1, 15, 30].includes(Number(automation.followUpDelayMinutes)) ? Number(automation.followUpDelayMinutes) : 15);
-    setFollowUpMessage(automation.followUpMessage || "");
+    const savedFollowUps = Array.isArray(automation.followUpMessages) && automation.followUpMessages.length
+      ? automation.followUpMessages
+      : automation.followUpMessage
+        ? [{ delayMinutes: Number(automation.followUpDelayMinutes) || 15, message: automation.followUpMessage }]
+        : [{ delayMinutes: 120, message: "" }];
+    setFollowUpMessages(savedFollowUps.slice(0, 5).map((item, index) => ({
+      id: index + 1, delayMinutes: Number(item.delayMinutes) || 120, message: item.message || ""
+    })));
 
     setShowForm(true);
   };
@@ -760,17 +774,28 @@ function Automations() {
               <section style={{ margin: "0 0 24px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
                 <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
                   <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
-                  Send a follow-up DM after the recipient replies
+                  Enable follow-up DMs
                 </label>
-                <p style={{ margin: "8px 0 14px", color: "#6B7280", fontSize: "13px" }}>Instagram allows one private reply to a comment. A follow-up can only be sent after the recipient replies to that message. The delay starts after their reply.</p>
+                <p style={{ margin: "8px 0 14px", color: "#6B7280", fontSize: "13px" }}>
+                  Schedule up to 5 custom reminders after a qualifying Instagram interaction. Messages are sent only while Meta's 24-hour messaging window remains open.
+                </p>
                 {followUpEnabled && <>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Send after their reply</label>
-                  <select value={followUpDelayMinutes} onChange={(e) => setFollowUpDelayMinutes(Number(e.target.value))} style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", marginBottom: "12px" }}>
-                    <option value={1}>1 minute</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option>
-                  </select>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, marginBottom: "6px" }}>Follow-up message</label>
-                  <textarea value={followUpMessage} onChange={(e) => setFollowUpMessage(e.target.value)} maxLength={1000} placeholder="Write the follow-up message..." style={{ width: "100%", minHeight: "100px", padding: "12px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
-                  <p style={{ margin: "5px 0 0", fontSize: "12px", color: "#6B7280" }}>{followUpMessage.length}/1000 characters · one follow-up per person per automation</p>
+                  {followUpMessages.map((item, index) => (
+                    <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(130px, 0.8fr) minmax(220px, 2fr) auto", gap: "12px", alignItems: "start", padding: "14px 0", borderTop: "1px solid #E5E7EB" }}>
+                      <div>
+                        <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>AFTER (minutes)</label>
+                        <input type="number" min="1" max="1439" value={item.delayMinutes} onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, delayMinutes: e.target.value } : entry))} style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px" }} />
+                      </div>
+                      <div>
+                        <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>MESSAGE {index + 1}</label>
+                        <textarea value={item.message} onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, message: e.target.value } : entry))} maxLength={1000} placeholder="Write your follow-up message..." style={{ width: "100%", minHeight: "88px", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
+                        <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#6B7280" }}>{item.message.length}/1000 characters</p>
+                      </div>
+                      <button type="button" onClick={() => setFollowUpMessages((items) => items.filter((entry) => entry.id !== item.id))} aria-label={`Remove follow-up ${index + 1}`} style={{ marginTop: "24px", border: "none", background: "transparent", color: "#DC2626", cursor: "pointer", fontSize: "18px" }}>×</button>
+                    </div>
+                  ))}
+                  {followUpMessages.length < 5 && <button type="button" onClick={() => setFollowUpMessages((items) => [...items, { id: Math.max(0, ...items.map((item) => item.id)) + 1, delayMinutes: (Number(items[items.length - 1]?.delayMinutes) || 0) + 60, message: "" }])} style={{ marginTop: "8px", padding: "10px 14px", border: "1px solid #D1D5DB", borderRadius: "9px", background: "#fff", cursor: "pointer", fontWeight: 600 }}>+ Add follow-up</button>}
+                  <p style={{ margin: "10px 0 0", fontSize: "12px", color: "#6B7280" }}>Delays must increase and stay below 24 hours. A follow-up is skipped if the messaging window has expired.</p>
                 </>}
               </section>
 
