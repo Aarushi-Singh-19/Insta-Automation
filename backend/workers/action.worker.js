@@ -376,88 +376,94 @@ if (!user || !hasAccess) {
             await FollowUpDelivery.updateOne({ _id: followUpDelivery._id, status: "scheduled" }, { $set: { status: "sent" } });
           }
 
-          // Schedule the optional follow-up immediately after the initial
-          // comment-triggered DM succeeds. A recipient reply is NOT required.
-          if (
-            currentAction.type === "send_dm" &&
-            job.name !== "process-follow-up-dm" &&
-            !job.data.isSimulation &&
-            job.data.automationId &&
-            job.data.recipientId &&
-            igAccount?.instagramBusinessId
-          ) {
-            const [automation, activeCampaign] = await Promise.all([
-              Automation.findOne({
-                _id: job.data.automationId,
-                user: userId,
-                status: "active",
-                followUpEnabled: true,
-              }),
-              Campaign.findOne({ _id: campaignId, userId, status: "active" }),
-            ]);
-            if (automation?.followUpMessage?.trim() && activeCampaign) {
-              const initialDmSentAt = new Date();
-              const delayMinutes = [1, 15, 30].includes(Number(automation.followUpDelayMinutes))
-                ? Number(automation.followUpDelayMinutes)
-                : 15;
-              const dueAt = new Date(initialDmSentAt.getTime() + delayMinutes * 60 * 1000);
-              const delivery = await FollowUpDelivery.findOneAndUpdate(
-                { automationId: automation._id, recipientId: String(job.data.recipientId) },
-                {
-                  $setOnInsert: {
-                    automationId: automation._id,
-                    campaignId: activeCampaign._id,
-                    userId: String(userId),
-                    recipientId: String(job.data.recipientId),
-                    instagramBusinessId: String(igAccount.instagramBusinessId),
-                    sourceDmEventId: String(commentId),
-                    initialDmSentAt,
-                    dueAt,
-                    message: automation.followUpMessage.trim(),
-                    status: "scheduled",
-                  },
-                },
-                { upsert: true, new: true, setDefaultsOnInsert: true }
-              );
-              if (delivery.status === "scheduled" && !delivery.jobId) {
-                const followUpJob = await actionQueue.add(
-                  "process-follow-up-dm",
+          try {
+            // Schedule the optional follow-up immediately after the initial
+            // comment-triggered DM succeeds. A recipient reply is NOT required.
+            if (
+              currentAction.type === "send_dm" &&
+              job.name !== "process-follow-up-dm" &&
+              !job.data.isSimulation &&
+              job.data.automationId &&
+              job.data.recipientId &&
+              igAccount?.instagramBusinessId
+            ) {
+              const [automation, activeCampaign] = await Promise.all([
+                Automation.findOne({
+                  _id: job.data.automationId,
+                  user: userId,
+                  status: "active",
+                  followUpEnabled: true,
+                }),
+                Campaign.findOne({ _id: campaignId, userId, status: "active" }),
+              ]);
+              if (automation?.followUpMessage?.trim() && activeCampaign) {
+                const initialDmSentAt = new Date();
+                const delayMinutes = [1, 15, 30].includes(Number(automation.followUpDelayMinutes))
+                  ? Number(automation.followUpDelayMinutes)
+                  : 15;
+                const dueAt = new Date(initialDmSentAt.getTime() + delayMinutes * 60 * 1000);
+                const delivery = await FollowUpDelivery.findOneAndUpdate(
+                  { automationId: automation._id, recipientId: String(job.data.recipientId) },
                   {
-                    followUpDeliveryId: String(delivery._id),
-                    userId: String(userId),
-                    campaignId: String(activeCampaign._id),
-                    automationId: String(automation._id),
-                    recipientId: String(job.data.recipientId),
-                    instagramBusinessId: String(igAccount.instagramBusinessId),
-                    action: {
-                      type: "send_dm",
+                    $setOnInsert: {
+                      automationId: automation._id,
+                      campaignId: activeCampaign._id,
+                      userId: String(userId),
                       recipientId: String(job.data.recipientId),
-                      message: delivery.message,
-                      username: job.data.username || "there",
+                      instagramBusinessId: String(igAccount.instagramBusinessId),
+                      sourceDmEventId: String(commentId),
+                      initialDmSentAt,
+                      dueAt,
+                      message: automation.followUpMessage.trim(),
+                      status: "scheduled",
                     },
-                    commentId: `followup:${delivery._id}`,
-                    isGateResume: true,
                   },
-                  {
-                    jobId: `followup-${delivery._id}`,
-                    delay: Math.max(0, dueAt.getTime() - Date.now()),
-                    attempts: 3,
-                    backoff: { type: "exponential", delay: 5000 },
-                    removeOnComplete: 1000,
-                    removeOnFail: 5000,
-                  }
+                  { upsert: true, new: true, setDefaultsOnInsert: true }
                 );
-                await FollowUpDelivery.updateOne(
-                  { _id: delivery._id, jobId: { $exists: false } },
-                  { $set: { jobId: String(followUpJob.id) } }
-                );
-                console.log("FOLLOW-UP DM SCHEDULED AFTER INITIAL DM", {
-                  deliveryId: String(delivery._id),
-                  dueAt: dueAt.toISOString(),
-                  delayMinutes,
-                });
+                if (delivery.status === "scheduled" && !delivery.jobId) {
+                  const followUpJob = await actionQueue.add(
+                    "process-follow-up-dm",
+                    {
+                      followUpDeliveryId: String(delivery._id),
+                      userId: String(userId),
+                      campaignId: String(activeCampaign._id),
+                      automationId: String(automation._id),
+                      recipientId: String(job.data.recipientId),
+                      instagramBusinessId: String(igAccount.instagramBusinessId),
+                      action: {
+                        type: "send_dm",
+                        recipientId: String(job.data.recipientId),
+                        message: delivery.message,
+                        username: job.data.username || "there",
+                      },
+                      commentId: `followup:${delivery._id}`,
+                      isGateResume: true,
+                    },
+                    {
+                      jobId: `followup-${delivery._id}`,
+                      delay: Math.max(0, dueAt.getTime() - Date.now()),
+                      attempts: 3,
+                      backoff: { type: "exponential", delay: 5000 },
+                      removeOnComplete: 1000,
+                      removeOnFail: 5000,
+                    }
+                  );
+                  await FollowUpDelivery.updateOne(
+                    { _id: delivery._id, jobId: { $exists: false } },
+                    { $set: { jobId: String(followUpJob.id) } }
+                  );
+                  console.log("FOLLOW-UP DM SCHEDULED AFTER INITIAL DM", {
+                    deliveryId: String(delivery._id),
+                    dueAt: dueAt.toISOString(),
+                    delayMinutes,
+                  });
+                }
               }
             }
+          } catch (followUpScheduleError) {
+            // The initial DM has already succeeded. Never retry it because an optional
+            // follow-up could not be queued; keep the failure visible in worker logs.
+            console.error("FOLLOW-UP DM SCHEDULING FAILED:", followUpScheduleError.message);
           }
 
           console.log(
