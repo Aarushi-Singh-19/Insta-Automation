@@ -37,7 +37,6 @@ async function sendDM({
   recipientId,
   message,
   buttons = [],
-  followUpPromptEnabled = false,
 }) {
   try {
     const recipient = commentId
@@ -85,13 +84,6 @@ async function sendDM({
         }
       : { text: message };
 
-    if (followUpPromptEnabled) {
-      outgoingMessage.quick_replies = [{
-        content_type: "text",
-        title: "Continue",
-        payload: "TRIGGERDM_FOLLOWUP_CONTINUE",
-      }];
-    }
 
     const res = await axios.post(
       url,
