@@ -7,6 +7,8 @@ const schema = new mongoose.Schema({
   instagramBusinessId: { type: String, required: true },
   sourceDmEventId: { type: String, required: true },
   initialDmSentAt: { type: Date, required: true },
+  replyMessageId: { type: String, required: true },
+  lastReplyAt: { type: Date, required: true },
   dueAt: { type: Date, required: true },
   message: { type: String, required: true, maxlength: 1000 },
   status: { type: String, enum: ["scheduled", "processing", "sent", "cancelled", "failed"], default: "scheduled" },
