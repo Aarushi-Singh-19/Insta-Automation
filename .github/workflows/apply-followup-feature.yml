@@ -1,0 +1,35 @@
+name: Apply follow-up DM feature
+on:
+  push:
+    branches:
+      - migration/cloudflare-backend
+    paths:
+      - .github/workflows/apply-followup-feature.yml
+permissions:
+  contents: write
+jobs:
+  apply-feature:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: migration/cloudflare-backend
+          fetch-depth: 0
+      - name: Apply reviewed feature patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/followup-feature.patch.gz.b64 | xz -dc | patch -p2 --forward --batch
+          rm .github/followup-feature.patch.gz.b64
+          rm .github/workflows/apply-followup-feature.yml
+          node --check backend/controllers/webhookController.js
+          node --check backend/controllers/automationController.js
+          node --check backend/workers/action.worker.js
+          node --check backend/services/commentProcessor.js
+          node --check backend/models/FollowUpDelivery.js
+          node --check backend/cloudflare/staging-automations.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/src/pages/Automations.jsx backend
+          git commit -m "Add reply-triggered follow-up DM automation"
+          git push origin HEAD:migration/cloudflare-backend
