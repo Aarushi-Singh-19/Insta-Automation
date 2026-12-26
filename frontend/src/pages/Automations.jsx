@@ -46,6 +46,7 @@ function Automations() {
   const [media, setMedia] = useState([]);
   const [selectedPostId, setSelectedPostId] = useState("");
   const [loadingMedia, setLoadingMedia] = useState(false);
+  const [mediaLoadError, setMediaLoadError] = useState("");
   const [mediaSearch, setMediaSearch] = useState("");
   const [visibleMediaCount, setVisibleMediaCount] = useState(6);
   const [searchedMedia, setSearchedMedia] = useState([]);
@@ -282,6 +283,7 @@ function Automations() {
 
       try {
         setLoadingMedia(true);
+        setMediaLoadError("");
 
         const token = localStorage.getItem("token") || sessionStorage.getItem("token");
 
@@ -309,8 +311,10 @@ function Automations() {
       } catch (err) {
         console.error(
           "Failed to load Instagram media:",
-          err
+          err?.response?.data || err
         );
+        setMedia([]);
+        setMediaLoadError(err?.response?.data?.message || err?.response?.data?.error?.message || err?.response?.data?.error || "Could not load Instagram posts. Check your Instagram connection and try again.");
       } finally {
         setLoadingMedia(false);
       }
@@ -697,7 +701,10 @@ function Automations() {
                         </div>
                       ))}
                     </div>
-                    {filteredMedia.length === 0 && (
+                    {filteredMedia.length === 0 && mediaLoadError && !query && (
+                      <p style={{ color: "#DC2626", fontSize: "14px", marginBottom: "20px" }}>{mediaLoadError}</p>
+                    )}
+                    {filteredMedia.length === 0 && !mediaLoadError && (
                       <p style={{ color: "#6B7280", fontSize: "14px", marginBottom: "20px" }}>
                         No matching posts found. Try a different caption or paste the full Instagram post/Reel URL.
                       </p>
