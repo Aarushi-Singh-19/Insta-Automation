@@ -1,4 +1,9 @@
 const ProcessedEvent = require("../models/processedEvent.model");
+const ActionLog = require("../models/EventLog");
+const Automation = require("../models/Automation");
+const Campaign = require("../models/campaign.model");
+const FollowUpDelivery = require("../models/FollowUpDelivery");
+const actionQueue = require("../queues/action.queue");
 // const LogService = require("../services/log.service");
 const Rule = require('../models/Rule');
 
@@ -110,8 +115,53 @@ const receiveWebhook = async (req, res) => {
               )
             );
 
-            // Follow-up DMs are scheduled by the action worker immediately after the initial DM succeeds.
-            // No inbound reply is required; echoes are only logged here.
+            // Follow-up timers begin only on a genuine inbound user message.
+            // Echoes and business-originated messages are never eligible.
+            const inbound = messagingEvent.message;
+            const senderId = String(messagingEvent.sender?.id || "");
+            const businessId = String(messagingEvent.recipient?.id || entry.id || "");
+            const messageId = String(inbound?.mid || "");
+            if (inbound && !inbound.is_echo && !inbound.is_deleted && senderId && messageId && senderId !== businessId) {
+              try {
+                const account = await InstagramAccount.findOne({ instagramBusinessId: businessId, status: "active" });
+                if (account) {
+                  const initialDm = await ActionLog.findOne({
+                    actionType: "send_dm", status: "success", recipientId: senderId,
+                    instagramBusinessId: businessId, userId: String(account.userId),
+                    createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+                  }).sort({ createdAt: -1 });
+                  if (initialDm?.automationId && initialDm.campaignId) {
+                    const automation = await Automation.findOne({ _id: initialDm.automationId, user: account.userId, status: "active" });
+                    const campaign = await Campaign.findOne({ _id: initialDm.campaignId, userId: account.userId, status: "active" });
+                    if (automation?.followUpEnabled && automation.followUpMessage?.trim() && campaign) {
+                      const replyAt = Number(messagingEvent.timestamp) ? new Date(Number(messagingEvent.timestamp)) : new Date();
+                      const delayMinutes = [1, 15, 30].includes(Number(automation.followUpDelayMinutes)) ? Number(automation.followUpDelayMinutes) : 15;
+                      const dueAt = new Date(replyAt.getTime() + delayMinutes * 60 * 1000);
+                      const delivery = await FollowUpDelivery.findOneAndUpdate(
+                        { automationId: automation._id, recipientId: senderId },
+                        { $setOnInsert: { automationId: automation._id, campaignId: campaign._id, userId: String(account.userId), recipientId: senderId, instagramBusinessId: businessId, sourceDmEventId: initialDm.eventId, replyMessageId: messageId, lastReplyAt: replyAt, dueAt, message: automation.followUpMessage.trim(), status: "scheduled" } },
+                        { upsert: true, new: true, setDefaultsOnInsert: true }
+                      );
+                      if (delivery.status === "scheduled" && !delivery.jobId) {
+                        const job = await actionQueue.add("process-follow-up-dm", {
+                          followUpDeliveryId: String(delivery._id), userId: String(account.userId),
+                          campaignId: String(campaign._id), automationId: String(automation._id),
+                          recipientId: senderId, instagramBusinessId: businessId,
+                          replyMessageId: messageId, lastReplyAt: replyAt.toISOString(),
+                          action: { type: "send_dm", recipientId: senderId, message: delivery.message, username: "there" },
+                          commentId: `followup:${delivery._id}`, isGateResume: true,
+                        }, { jobId: `followup-${delivery._id}`, delay: Math.max(0, dueAt.getTime() - Date.now()), attempts: 3, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: 1000, removeOnFail: 5000 });
+                        await FollowUpDelivery.updateOne({ _id: delivery._id, jobId: { $exists: false } }, { $set: { jobId: String(job.id) } });
+                      }
+                    }
+                  }
+                }
+              } catch (followUpError) {
+                // Never fail Meta webhook acknowledgement because optional follow-up scheduling failed.
+                console.error("FOLLOW-UP SCHEDULING ERROR:", followUpError.message);
+              }
+            }
+
 
             if (messagingEvent.postback) {
               console.log("🔘 POSTBACK RECEIVED");
