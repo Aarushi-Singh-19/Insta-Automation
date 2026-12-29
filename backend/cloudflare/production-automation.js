@@ -24,6 +24,21 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
   const cutoff = env.PRODUCTION_AUTOMATIC_SEND_NOT_BEFORE;
   if (typeof cutoff !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(cutoff) || !Number.isFinite(Date.parse(cutoff)))
     throw new Error("INVALID_PRODUCTION_AUTOMATION_CUTOFF");
+  if (!runReconciliation && postbackIds.length) {
+    for (const postbackId of postbackIds.slice(0, 5)) {
+      let followInboxId;
+      await measureStage("targeted_follow_verification", () => processStagingFollowPostbacks({
+        env, MongoClient, fetchImpl, limit: 1, postbackId,
+        onUnlock: inboxId => { followInboxId = inboxId; }
+      }));
+      if (followInboxId && env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true") {
+        await measureStage("targeted_follow_execution", () => executeStagingActions({
+          env, MongoClient, fetchImpl, receivedNotBefore: new Date(cutoff), limit: 1, followInboxId
+        }));
+      }
+    }
+    return { targetedPostbacks: postbackIds.length };
+  }
   const reconciliation = runReconciliation
     ? await measureStage("reconciliation", () => reconcileStagingStates({ env, MongoClient }))
     : { skipped: "scheduled_only" };
