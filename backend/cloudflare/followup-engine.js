@@ -322,7 +322,7 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       }
       try {
         const result = await sendInstagramDM({
-          accessToken: production ? account.pageAccessToken || account.accessToken : account.accessToken,
+          accessToken: account.pageAccessToken || account.accessToken,
           instagramBusinessId: account.instagramBusinessId, recipientId: item.recipientId,
           message: item.message, fetchImpl
         });
