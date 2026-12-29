@@ -93,7 +93,7 @@ export async function persistProductionInstagramEvents({ env, MongoClient, event
           ? "UNMAPPED_INSTAGRAM_OWNER" :
           account.approvedAlias && row.kind !== "comment" &&
             ![ownerId, account.instagramBusinessId].includes(String(event.recipientId))
-            ? "MISMATCHED_POSTBACK_RECIPIENT" : null;
+            ? "MISMATCHED_EVENT_RECIPIENT" : null;
       const accountId = reason ? ownerId : account.instagramBusinessId;
       if (!reason && row.kind === "comment" && String(event.recipientId || "") === accountId) continue;
       let key = await inboxKey(row.kind, accountId, event);
