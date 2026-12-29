@@ -45,7 +45,10 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
     const db = client.db(dbName), inbox = db.collection(prefix + "_webhook_inbox");
     for (let i = 0; i < limit; i++) {
       const claimed = await inbox.findOneAndUpdate(
-        { status: "pending", kind: { $in: ["message", "postback"] } },
+        { kind: { $in: ["message", "postback"] }, $or: [
+          { status: "pending" },
+          { status: "processing_followup", processingStartedAt: { $lt: new Date(now.getTime() - 120000) } }
+        ] },
         { $set: { status: "processing_followup", processingStartedAt: now } },
         { sort: { receivedAt: 1, _id: 1 }, returnDocument: "after" });
       const eventRow = claimed?.value ?? claimed;
