@@ -21,7 +21,7 @@ export function buildCommentActionSpec({ comment, campaign, rule }) {
     : fallbackIndex;
   const reply = replyEnabled ? replies[replyIndex] || null : null;
   const dmMessage = dmEnabled ? text(settings.dmMessage) : "";
-  const buttons = Array.isArray(settings.dmButtons) ? settings.dmButtons : [];
+  const buttons = Array.isArray(settings.dmButtons) ? [...settings.dmButtons] : [];\n  if (settings.followUpEnabled === true) {\n    const ctaText = text(settings.welcomeCtaText) || "Send me the details";\n    buttons.push({ type: "postback", title: ctaText.slice(0, 20),\n      payload: "TRIGGERDM:FOLLOWUP:" + String(comment.entryId) + ":" + String(comment.eventId) });\n  }
   const followGate = campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled";
   if (followGate && dmEnabled && !dmMessage) return { ready: false, reason: "FOLLOW_GATE_DM_MISSING" };
   if (dmEnabled && !dmMessage && !reply) return { ready: false, reason: "NO_CONFIGURED_MESSAGE" };
@@ -29,7 +29,7 @@ export function buildCommentActionSpec({ comment, campaign, rule }) {
   if (dmEnabled && !dmMessage) return { ready: false, reason: "DM_MESSAGE_MISSING" };
   if (buttons.length > 3 || buttons.some(b => !b || typeof b.title !== "string" ||
       !b.title.trim() || b.title.trim().length > 20 ||
-      typeof b.url !== "string" || !b.url.startsWith("https://"))) {
+      (b.type === "postback" ? typeof b.payload !== "string" || !/^TRIGGERDM:FOLLOWUP:[0-9]+:[0-9]+$/.test(b.payload) : typeof b.url !== "string" || !b.url.startsWith("https://")))) {
     return { ready: false, reason: "INVALID_DM_BUTTONS" };
   }
   return { ready: true, spec: {
