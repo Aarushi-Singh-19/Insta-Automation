@@ -1,0 +1,257 @@
+import { ObjectId } from "mongodb";
+import { automationRuntime } from "./automation-runtime.js";
+import { sendInstagramDM } from "./instagram-graph.js";
+
+const oid = value => /^[a-f0-9]{24}$/i.test(String(value || "")) ? new ObjectId(String(value)) : null;
+const digits = value => /^\d+$/.test(String(value ?? ""));
+const toDate = value => {
+  const n = Number(value);
+  if (Number.isFinite(n) && n > 0) return new Date(n < 1e12 ? n * 1000 : n);
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+};
+function usagePeriod(user, now) {
+  if (user?.subscriptionStatus === "trial") {
+    const start = toDate(user.trialStartDate), end = toDate(user.trialEndDate);
+    if (!start || !end || start > now || end <= now) return null;
+    return { period: "trial", key: "trial:" + String(user.trialStartDate), limit: 500 };
+  }
+  const start = toDate(user?.subscriptionCurrentStart), end = toDate(user?.subscriptionCurrentEnd || user?.planEndDate);
+  if (!start || !end || start > now || end <= now || user?.subscriptionStatus !== "active") return null;
+  return { period: "billing", key: "billing:" + start.toISOString(), limit: 100000 };
+}
+function interactionDate(event, receivedAt) {
+  return toDate(event?.timestamp) || toDate(event?.messageTimestamp) || receivedAt || new Date();
+}
+function qualifyingPostback(event) {
+  const payload = event?.postback?.payload;
+  return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
+}
+
+// Process only inbound messages and the dedicated welcome CTA. Follow Gate
+// postbacks have a different payload and are never treated as CTA interactions.
+export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20, now = new Date() }) {
+  const { uri, dbName, prefix } = automationRuntime(env);
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, maxPoolSize: 1 });
+  const summary = { inspected: 0, scheduled: 0, ignored: 0, cancelled: 0 };
+  try {
+    await client.connect();
+    const db = client.db(dbName), inbox = db.collection(prefix + "_webhook_inbox");
+    for (let i = 0; i < limit; i++) {
+      const claimed = await inbox.findOneAndUpdate(
+        { status: "pending", kind: { $in: ["message", "postback"] } },
+        { $set: { status: "processing_followup", processingStartedAt: now } },
+        { sort: { receivedAt: 1, _id: 1 }, returnDocument: "after" });
+      const eventRow = claimed?.value ?? claimed;
+      if (!eventRow?._id) break;
+      summary.inspected++;
+      const event = eventRow.event || {};
+      const senderId = String(event.senderId || "");
+      const accountId = String(event.entryId || "");
+      const isMessage = eventRow.kind === "message";
+      const isCta = eventRow.kind === "postback" && qualifyingPostback(event);
+      if (!digits(senderId) || !digits(accountId) || (!isMessage && !isCta)) {
+        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+          { $set: { status: "ignored", outcome: "NOT_A_FOLLOWUP_INTERACTION", updatedAt: now } });
+        summary.ignored++; continue;
+      }
+      if (isCta) {
+        const match = /^TRIGGERDM:FOLLOWUP:(\d+):(\d+)$/.exec(event.postback.payload);
+        if (!match || match[1] !== accountId) {
+          await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+            { $set: { status: "ignored", outcome: "INVALID_FOLLOWUP_CTA", updatedAt: now } });
+          summary.ignored++; continue;
+        }
+      }
+      const source = isCta
+        ? await inbox.findOne({ kind: "comment", _id: "comment:" + accountId + ":" + event.postback.payload.split(":").at(-1), status: "planned" })
+        : await inbox.findOne({ kind: "comment", "event.entryId": accountId,
+            "event.recipientId": senderId, status: "planned" }, { sort: { receivedAt: -1 } });
+      if (!source || String(source.event?.recipientId || "") !== senderId) {
+        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+          { $set: { status: "ignored", outcome: "NO_MATCHING_COMMENT_CONVERSATION", updatedAt: now } });
+        summary.ignored++; continue;
+      }
+      const outbox = await db.collection(prefix + "_action_outbox").findOne({ _id: source._id,
+        status: { $in: ["completed", "awaiting_follow"] } });
+      const campaignId = oid(outbox?.plan?.campaignId);
+      if (!outbox || !campaignId) {
+        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+          { $set: { status: "ignored", outcome: "ORIGINAL_AUTOMATION_NOT_COMPLETED", updatedAt: now } });
+        summary.ignored++; continue;
+      }
+      const campaign = await db.collection("campaigns").findOne({ _id: campaignId, status: "active" });
+      const sequence = campaign?.settings?.followUpMessages;
+      if (campaign?.settings?.followUpEnabled !== true || !Array.isArray(sequence) || !sequence.length) {
+        await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
+          { $set: { outcome: "FOLLOWUPS_DISABLED", updatedAt: now } });
+        summary.ignored++; continue;
+      }
+      if (campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled") {
+        const gate = await db.collection(prefix + "_follow_gate_sessions").findOne({
+          _id: "follow:" + String(source._id), status: "VERIFIED", recipientId: senderId
+        });
+        if (!gate) {
+          await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
+            { $set: { outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
+          summary.ignored++; continue;
+        }
+      }
+      const interactedAt = interactionDate(event, eventRow.receivedAt);
+      const expiresAt = new Date(interactedAt.getTime() + 24 * 3600000);
+      const safeSequence = sequence.slice(0, 5).filter(item =>
+        Number.isInteger(item?.delayMinutes) && item.delayMinutes > 0 && item.delayMinutes < 1440 &&
+        typeof item?.message === "string" && item.message.trim());
+      if (!safeSequence.length) {
+        await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
+          { $set: { outcome: "NO_VALID_FOLLOWUPS", updatedAt: now } });
+        summary.ignored++; continue;
+      }
+      const followups = db.collection(prefix + "_followups");
+      const prior = await followups.updateMany({ conversationId: String(source._id), status: "pending" },
+        { $set: { status: "cancelled", cancelledAt: now, cancelReason: "NEW_QUALIFYING_INTERACTION" } });
+      summary.cancelled += prior.modifiedCount || 0;
+      let scheduled = 0;
+      for (let index = 0; index < safeSequence.length; index++) {
+        const item = safeSequence[index], dueAt = new Date(interactedAt.getTime() + item.delayMinutes * 60000);
+        if (dueAt >= expiresAt) continue;
+        const id = "followup:" + String(source._id) + ":" + String(eventRow._id) + ":" + index;
+        const result = await followups.updateOne({ _id: id }, { $setOnInsert: {
+          _id: id, conversationId: String(source._id), sourceInboxId: String(source._id),
+          interactionInboxId: String(eventRow._id), campaignId: campaign._id,
+          userId: campaign.userId, accountId, recipientId: senderId,
+          sequence: index, message: item.message.trim(), dueAt, windowExpiresAt: expiresAt,
+          status: "pending", createdAt: now
+        } }, { upsert: true });
+        scheduled += result.upsertedCount || 0;
+      }
+      await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+        { $set: { status: "processed", outcome: "FOLLOWUPS_SCHEDULED", scheduledCount: scheduled, updatedAt: now } });
+      summary.scheduled += scheduled;
+    }
+    return summary;
+  } finally { await client.close(); }
+}
+
+// Due-message sender. A claim is consumed before Graph I/O; uncertain outcomes
+// are never retried automatically. It shares the account, subscription and quota
+// guards used by the comment executor and fails closed on missing quota baselines.
+export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch, limit = 5, now = new Date() }) {
+  const { uri, dbName, production, prefix } = automationRuntime(env);
+  if (production) {
+    if (env.ENABLE_PRODUCTION_FOLLOWUP_SEND !== "true" ||
+        env.ENABLE_PRODUCTION_INSTAGRAM_SEND !== "true") return { skipped: "disabled" };
+  } else if (env.ENABLE_STAGING_FOLLOWUP_SEND !== "true" ||
+      env.ENABLE_STAGING_INSTAGRAM_SEND !== "true" ||
+      env.ENABLE_STAGING_EXCLUSIVE_SEND_OWNERSHIP !== "true" ||
+      !digits(env.STAGING_SEND_INSTAGRAM_BUSINESS_ID)) return { skipped: "disabled" };
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error("INVALID_LIMIT");
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, maxPoolSize: 1 });
+  const summary = { inspected: 0, sent: 0, blocked: 0, uncertain: 0, expired: 0 };
+  try {
+    await client.connect();
+    const db = client.db(dbName), followups = db.collection(prefix + "_followups");
+    for (let i = 0; i < limit; i++) {
+      const claimed = await followups.findOneAndUpdate(
+        { status: "pending", dueAt: { $lte: now } },
+        { $set: { status: "sending", sendingStartedAt: now } },
+        { sort: { dueAt: 1, _id: 1 }, returnDocument: "after" });
+      const item = claimed?.value ?? claimed;
+      if (!item?._id) break;
+      summary.inspected++;
+      if (!(item.windowExpiresAt instanceof Date) || now >= item.windowExpiresAt) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "expired", outcome: "MESSAGING_WINDOW_EXPIRED", updatedAt: now } });
+        summary.expired++; continue;
+      }
+      const campaign = await db.collection("campaigns").findOne({ _id: item.campaignId, userId: item.userId, status: "active" });
+      const account = await db.collection("instagramaccounts").findOne({ instagramBusinessId: item.accountId,
+        userId: item.userId, status: "active" });
+      const user = await db.collection("users").findOne({ _id: item.userId });
+      const automation = await db.collection("automations").findOne({ user: item.userId, status: "active",
+        ...(campaign?.automationId ? { _id: campaign.automationId } : {}) });
+      if (!campaign || campaign.settings?.followUpEnabled !== true || !account || !user ||
+          !automation || !digits(item.recipientId) || (production
+            ? !account.pageAccessToken && !account.accessToken
+            : String(account.instagramBusinessId) !== String(env.STAGING_SEND_INSTAGRAM_BUSINESS_ID))) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "blocked", outcome: "CURRENT_AUTOMATION_CONTEXT_UNAVAILABLE", updatedAt: now } });
+        summary.blocked++; continue;
+      }
+      if (campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled") {
+        const gate = await db.collection(prefix + "_follow_gate_sessions").findOne({
+          _id: "follow:" + item.sourceInboxId, status: "VERIFIED", recipientId: item.recipientId
+        });
+        if (!gate) {
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "blocked", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
+          summary.blocked++; continue;
+        }
+      }
+      const period = usagePeriod(user, now);
+      if (!period) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "blocked", outcome: "SUBSCRIPTION_UNAVAILABLE", updatedAt: now } });
+        summary.blocked++; continue;
+      }
+      const quotaId = String(user._id) + ":" + period.key, quotas = db.collection(prefix + "_dm_quotas");
+      if (!production) await quotas.updateOne({ _id: quotaId }, { $setOnInsert: {
+        userId: user._id, period: period.period, limit: period.limit, baselineSent: 0,
+        reserved: 0, baselineVerified: true, baselineSource: "fresh-start-owner-approved", createdAt: now
+      } }, { upsert: true });
+      const counter = await quotas.findOne({ _id: quotaId });
+      if (!counter || counter.baselineVerified !== true || counter.period !== period.period ||
+          counter.limit !== period.limit || !Number.isSafeInteger(counter.baselineSent) ||
+          !Number.isSafeInteger(counter.reserved) || counter.baselineSent + counter.reserved >= period.limit ||
+          (production && !["fresh-start-owner-approved", "render-reconciliation", "period-started-after-cutover"].includes(counter.baselineSource))) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "blocked", outcome: "QUOTA_COUNTER_UNVERIFIED", updatedAt: now } });
+        summary.blocked++; continue;
+      }
+      const reservation = await quotas.updateOne({ _id: quotaId, baselineVerified: true,
+        baselineSent: counter.baselineSent, reserved: counter.reserved,
+        $expr: { $lt: [{ $add: ["$baselineSent", "$reserved"] }, "$limit"] } },
+        { $inc: { reserved: 1 } });
+      if (reservation.modifiedCount !== 1) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "blocked", outcome: "QUOTA_EXHAUSTED", updatedAt: now } });
+        summary.blocked++; continue;
+      }
+      const sendId = String(item._id);
+      try {
+        await db.collection(prefix + "_action_sends").insertOne({
+          _id: sendId, outboxId: item.sourceInboxId, kind: "followup",
+          status: "sending", quotaId, startedAt: now
+        });
+      } catch (error) {
+        await quotas.updateOne({ _id: quotaId }, { $inc: { reserved: -1 } });
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: error?.code === 11000 ? "needs_review" : "blocked",
+            outcome: "SEND_CLAIM_CONFLICT", updatedAt: now } });
+        summary.uncertain++; continue;
+      }
+      try {
+        const result = await sendInstagramDM({
+          accessToken: production ? account.pageAccessToken || account.accessToken : account.accessToken,
+          instagramBusinessId: account.instagramBusinessId, recipientId: item.recipientId,
+          message: item.message, fetchImpl
+        });
+        const completedAt = new Date();
+        await db.collection(prefix + "_action_sends").updateOne({ _id: sendId, status: "sending" },
+          { $set: { status: "sent", providerId: result.messageId, completedAt } });
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "sent", providerId: result.messageId, sentAt: completedAt } });
+        await db.collection("campaigns").updateOne({ _id: campaign._id, userId: user._id },
+          { $inc: { "metrics.dmsSent": 1 } });
+        summary.sent++;
+      } catch (error) {
+        await db.collection(prefix + "_action_sends").updateOne({ _id: sendId, status: "sending" },
+          { $set: { status: "needs_review", errorCode: String(error?.message || "UNKNOWN").slice(0, 80) } });
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "needs_review", outcome: "PROVIDER_RESULT_UNCERTAIN" } });
+        summary.uncertain++;
+      }
+    }
+    return summary;
+  } finally { await client.close(); }
+}
