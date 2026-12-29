@@ -89,6 +89,10 @@ function Automations() {
         alert("Each DM button needs a label (max 20 characters) and a valid HTTPS URL.");
         return;
       }
+      if (followUpEnabled && configuredButtons.length > 2) {
+        alert("Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons.");
+        return;
+      }
       if (configuredButtons.length > 0 && dmMessage.trim().length > 640) {
         alert("Instagram button DMs support up to 640 characters. Shorten the DM message before adding buttons.");
         return;
