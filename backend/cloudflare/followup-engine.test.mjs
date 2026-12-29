@@ -26,7 +26,7 @@ test("rejects invalid delays and blank follow-up messages", () => {
     { delayMinutes: 10, message: " " },
     { delayMinutes: 15, message: "Valid" }
   ] });
-  assert.deepEqual(rows.map(row => row.message), ["Valid"]);
+  assert.deepEqual(rows, []);
 });
 
 test("enforces the 24-hour messaging window boundary", () => {
@@ -39,4 +39,11 @@ test("recognizes only the welcome follow-up CTA, never the Follow Gate postback"
   assert.equal(isQualifyingFollowupPostback({ postback: { payload: "TRIGGERDM:FOLLOWUP:123:456" } }), true);
   assert.equal(isQualifyingFollowupPostback({ postback: { payload: "VERIFY:follow:comment:123:456" } }), false);
   assert.equal(isQualifyingFollowupPostback({ postback: { payload: "https://example.com" } }), false);
+});
+
+test("rejects non-increasing follow-up delays", () => {
+  assert.deepEqual(buildFollowupSchedule({ interactionAt: start, messages: [
+    { delayMinutes: 30, message: "First" },
+    { delayMinutes: 15, message: "Second" }
+  ] }), []);
 });
