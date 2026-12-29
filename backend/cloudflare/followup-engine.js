@@ -78,7 +78,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       const accountId = String(event.entryId || "");
       const isMessage = eventRow.kind === "message";
       const isCta = eventRow.kind === "postback" && qualifyingPostback(event);
-      if (!digits(senderId) || !digits(accountId) || (!isMessage && !isCta)) {
+      if (!digits(senderId) || !digits(accountId) || String(event.recipientId || "") !== accountId || (!isMessage && !isCta)) {
         await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
           { $set: { status: "ignored", outcome: "NOT_A_FOLLOWUP_INTERACTION", updatedAt: now } });
         summary.ignored++; continue;
@@ -202,7 +202,7 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       }
       const interactionRow = await db.collection(prefix + "_webhook_inbox").findOne({ _id: item.interactionInboxId }, { projection: { receivedAt: 1 } });
       const newerInteraction = await db.collection(prefix + "_webhook_inbox").findOne({
-        kind: { $in: ["message", "postback"] }, "event.entryId": item.accountId,
+        $or: [{ kind: "message" }, { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/ }], "event.entryId": item.accountId,
         "event.senderId": item.recipientId, receivedAt: { $gt: (interactionRow?.receivedAt || item.createdAt) },
         $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }]
       }, { projection: { _id: 1 } });
@@ -220,9 +220,12 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const account = await db.collection("instagramaccounts").findOne({ instagramBusinessId: item.accountId,
         userId: item.userId, status: "active" });
       const user = await db.collection("users").findOne({ _id: item.userId });
-      const automation = await db.collection("automations").findOne({ user: item.userId, status: "active",
-        ...(campaign?.automationId ? { _id: campaign.automationId } : {}) });
-      if (!campaign || campaign.settings?.followUpEnabled !== true || !account || !user ||
+      const automation = campaign?.automationId
+        ? await db.collection("automations").findOne({ _id: campaign.automationId, user: item.userId, status: "active" })
+        : null;
+      const configuredFollowup = campaign?.settings?.followUpMessages?.[item.sequence];
+      if (!campaign || campaign.settings?.followUpEnabled !== true || !configuredFollowup ||
+          configuredFollowup.message !== item.message || !account || !user ||
           !automation || !digits(item.recipientId) || (production
             ? !account.pageAccessToken && !account.accessToken
             : String(account.instagramBusinessId) !== String(env.STAGING_SEND_INSTAGRAM_BUSINESS_ID))) {
