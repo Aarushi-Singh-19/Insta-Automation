@@ -60,3 +60,25 @@ test("persists incoming messages with stable owner-scoped deduplication keys", a
   assert.equal((await persistInstagramInbox({ env, MongoClient: Client, events })).inserted, 0);
   assert.deepEqual([...stored], ["message:789:mid-123"]);
 });
+
+test("deduplicates webhook retries but preserves distinct postback clicks", async () => {
+  const stored = new Set();
+  class Client {
+    async connect() {}
+    db() { return { collection() { return { async updateOne(filter, _update, options) {
+      assert.equal(options.upsert, true);
+      if (stored.has(filter._id)) return { upsertedCount: 0 };
+      stored.add(filter._id); return { upsertedCount: 1 };
+    } }; } }; }
+    async close() {}
+  }
+  const postback = { entryId: "789", senderId: "321", recipientId: "789",
+    timestamp: 1700000000000, postback: { payload: "TRIGGERDM:FOLLOWUP:789:123" } };
+  const events = { comments: [], messages: [], postbacks: [postback] };
+  assert.equal((await persistInstagramInbox({ env, MongoClient: Client, events })).inserted, 1);
+  assert.equal((await persistInstagramInbox({ env, MongoClient: Client, events })).inserted, 0);
+  const nextClick = { ...postback, timestamp: 1700000005000 };
+  assert.equal((await persistInstagramInbox({ env, MongoClient: Client,
+    events: { comments: [], messages: [], postbacks: [nextClick] } })).inserted, 1);
+  assert.equal(stored.size, 2);
+});
