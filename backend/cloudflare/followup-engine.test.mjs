@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback } from "./followup-engine.js";
+import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback, deliverDueFollowups } from "./followup-engine.js";
 
 const start = new Date("2026-12-29T10:00:00.000Z");
 
@@ -46,4 +46,16 @@ test("rejects non-increasing follow-up delays", () => {
     { delayMinutes: 30, message: "First" },
     { delayMinutes: 15, message: "Second" }
   ] }), []);
+});
+
+test("does not connect to MongoDB or send when staging follow-up delivery is disabled", async () => {
+  let connected = false;
+  class MongoClient { async connect() { connected = true; } }
+  const result = await deliverDueFollowups({
+    env: { MONGODB_STAGING_DB: "triggerdm_staging",
+      MONGODB_STAGING_URI: "mongodb://localhost:27017/triggerdm_staging" },
+    MongoClient, fetchImpl: async () => { throw new Error("must not send"); }
+  });
+  assert.deepEqual(result, { skipped: "disabled" });
+  assert.equal(connected, false);
 });
