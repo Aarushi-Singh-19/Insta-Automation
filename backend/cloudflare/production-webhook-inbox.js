@@ -117,7 +117,8 @@ export async function persistProductionInstagramEvents({ env, MongoClient, event
           event: { ...event, webhookEntryId: ownerId, entryId: accountId }, receivedAt: new Date()
         } }, { upsert: true });
         inserted += result.upsertedCount;
-        if (result.upsertedCount && !reason && row.kind === "postback") insertedPostbackIds.push(key);
+        if (result.upsertedCount && !reason && row.kind === "postback" &&
+            /^VERIFY:follow:comment:[0-9]+:[0-9]+$/.test(String(event.postback?.payload || ""))) insertedPostbackIds.push(key);
       } catch (error) { if (error.code !== 11000) throw error; }
     }
     return { durable: true, received: entries.length, inserted, needsReview, insertedPostbackIds };
