@@ -24,3 +24,30 @@ test("rejects malformed envelopes rather than silently acknowledging", () => {
   assert.throws(() => extractInstagramEvents({ object: "page", entry: [] }));
   assert.throws(() => extractInstagramEvents({ object: "instagram", entry: null }));
 });
+
+test("captures incoming user messages and quick-reply payloads separately", () => {
+  const payload = wrap([], [{
+    sender: { id: "333" }, recipient: { id: "123456" }, timestamp: 1700000000,
+    message: { mid: "m_in_1", text: "Yes, send details", quick_reply: { payload: "WELCOME_CTA:abc" } }
+  }]);
+  const events = extractInstagramEvents(payload);
+  assert.equal(events.messages.length, 1);
+  assert.deepEqual(events.messages[0], {
+    entryId: "123456", senderId: "333", recipientId: "123456",
+    messageId: "m_in_1", text: "Yes, send details",
+    quickReplyPayload: "WELCOME_CTA:abc", attachments: [], timestamp: 1700000000
+  });
+  assert.equal(events.postbacks.length, 0);
+});
+test("ignores outbound message echoes and keeps CTA postbacks separate", () => {
+  const payload = wrap([], [
+    { sender: { id: "123456" }, recipient: { id: "333" },
+      message: { mid: "echo-1", text: "Welcome", is_echo: true } },
+    { sender: { id: "333" }, recipient: { id: "123456" },
+      postback: { payload: "WELCOME_CTA:token-1", title: "Send me the details" } }
+  ]);
+  const events = extractInstagramEvents(payload);
+  assert.equal(events.messages.length, 0);
+  assert.equal(events.postbacks.length, 1);
+  assert.equal(events.postbacks[0].postback.payload, "WELCOME_CTA:token-1");
+});
