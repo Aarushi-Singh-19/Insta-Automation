@@ -4,6 +4,7 @@ import { prepareStagingActionOutbox } from "./staging-action-outbox.js";
 import { processStagingFollowPostbacks } from "./staging-follow-postback-processor.js";
 import { executeStagingActions } from "./staging-action-executor.js";
 import { reconcileStagingStates } from "./staging-reconciliation.js";
+import { scheduleQualifyingFollowups, deliverDueFollowups } from "./followup-engine.js";
 
 async function measureStage(stage, run) {
   const startedAt = Date.now();
@@ -26,22 +27,11 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
   const reconciliation = runReconciliation
     ? await measureStage("reconciliation", () => reconcileStagingStates({ env, MongoClient }))
     : { skipped: "scheduled_only" };
-  if (!runReconciliation && postbackIds.length) {
-    // Keep each click paired with its own send and leave overflow for cron.
-    for (const postbackId of postbackIds.slice(0, 5)) {
-      let followInboxId;
-      await measureStage("targeted_follow_verification", () => processStagingFollowPostbacks({
-        env, MongoClient, fetchImpl, limit: 1, postbackId,
-        onUnlock: inboxId => { followInboxId = inboxId; }
-      }));
-      if (followInboxId && env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true") {
-        await measureStage("targeted_follow_execution", () => executeStagingActions({
-          env, MongoClient, fetchImpl, receivedNotBefore: new Date(cutoff), limit: 1, followInboxId
-        }));
-      }
-    }
-    return;
-  }
+  const followupScheduling = await measureStage("followup_scheduling", () =>
+    scheduleQualifyingFollowups({ env, MongoClient, limit: 20 }));
+  const followupDelivery = env.ENABLE_PRODUCTION_FOLLOWUP_SEND === "true"
+    ? await measureStage("followup_delivery", () => deliverDueFollowups({ env, MongoClient, fetchImpl, limit: 5 }))
+    : { skipped: "disabled" };
   const planned = await measureStage("comment_planning", () => planProductionInbox({ env, MongoClient, claimNextPost: true }));
   const prepared = await measureStage("outbox_preparation", () => prepareStagingActionOutbox({ env, MongoClient }));
   const postbacks = await measureStage("follow_verification", () => processStagingFollowPostbacks({ env, MongoClient, fetchImpl }));
@@ -49,5 +39,5 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
     ? await measureStage("action_execution", () =>
       executeStagingActions({ env, MongoClient, fetchImpl, receivedNotBefore: new Date(cutoff) }))
     : { skipped: "disabled" };
-  return { reconciliation, planned, prepared, postbacks, execution };
+  return { reconciliation, planned, prepared, postbacks, followupScheduling, followupDelivery, execution };
 }
