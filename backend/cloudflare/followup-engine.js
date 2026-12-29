@@ -37,13 +37,16 @@ export function isFollowupWindowOpen({ interactionAt, now = new Date() }) {
 export function buildFollowupSchedule({ messages, interactionAt }) {
   const start = toDate(interactionAt);
   if (!start || !Array.isArray(messages)) return [];
-  return messages.slice(0, 5).map((item, sequence) => ({
+  const rows = messages.slice(0, 5).map((item, sequence) => ({
     sequence, message: typeof item?.message === "string" ? item.message.trim() : "",
+    delayMinutes: item?.delayMinutes,
     dueAt: new Date(start.getTime() + Number(item?.delayMinutes) * 60000),
     windowExpiresAt: new Date(start.getTime() + 24 * 3600000)
-  })).filter(item => item.message && Number.isInteger(messages[item.sequence]?.delayMinutes) &&
-    messages[item.sequence].delayMinutes > 0 && messages[item.sequence].delayMinutes < 1440 &&
-    item.dueAt < item.windowExpiresAt);
+  }));
+  if (rows.some((item, index) => !item.message || !Number.isInteger(item.delayMinutes) ||
+      item.delayMinutes < 1 || item.delayMinutes >= 1440 || item.dueAt >= item.windowExpiresAt ||
+      (index > 0 && item.delayMinutes <= rows[index - 1].delayMinutes))) return [];
+  return rows.map(({ delayMinutes, ...item }) => item);
 }
 export function isQualifyingFollowupPostback(event) {
   const payload = event?.postback?.payload;
@@ -132,9 +135,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       }
       const interactedAt = interactionDate(event, eventRow.receivedAt);
       const expiresAt = new Date(interactedAt.getTime() + 24 * 3600000);
-      const safeSequence = sequence.slice(0, 5).filter(item =>
-        Number.isInteger(item?.delayMinutes) && item.delayMinutes > 0 && item.delayMinutes < 1440 &&
-        typeof item?.message === "string" && item.message.trim());
+      const safeSequence = buildFollowupSchedule({ messages: sequence, interactionAt: interactedAt });
       if (!safeSequence.length) {
         await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
           { $set: { outcome: "NO_VALID_FOLLOWUPS", updatedAt: now } });
@@ -145,15 +146,14 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         { $set: { status: "cancelled", cancelledAt: now, cancelReason: "NEW_QUALIFYING_INTERACTION" } });
       summary.cancelled += prior.modifiedCount || 0;
       let scheduled = 0;
-      for (let index = 0; index < safeSequence.length; index++) {
-        const item = safeSequence[index], dueAt = new Date(interactedAt.getTime() + item.delayMinutes * 60000);
-        if (dueAt >= expiresAt) continue;
+      for (const item of safeSequence) {
+        const index = item.sequence, dueAt = item.dueAt;
         const id = "followup:" + String(source._id) + ":" + String(eventRow._id) + ":" + index;
         const result = await followups.updateOne({ _id: id }, { $setOnInsert: {
           _id: id, conversationId: String(source._id), sourceInboxId: String(source._id),
           interactionInboxId: String(eventRow._id), campaignId: campaign._id,
           userId: campaign.userId, accountId, recipientId: senderId,
-          sequence: index, message: item.message.trim(), dueAt, windowExpiresAt: expiresAt,
+          sequence: index, message: item.message, dueAt, windowExpiresAt: item.windowExpiresAt,
           status: "pending", createdAt: now
         } }, { upsert: true });
         scheduled += result.upsertedCount || 0;
