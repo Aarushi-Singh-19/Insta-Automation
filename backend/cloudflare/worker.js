@@ -127,7 +127,7 @@ export default {
             commentChanges, comments: events.comments.length, postbacks: events.postbacks.length,
             inserted: stored.inserted, needsReview: stored.needsReview,
           });
-          if (stored.inserted > 0 && env.ENABLE_PRODUCTION_AUTOMATION === "true" && ctx?.waitUntil) {
+          if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0) &&\n              env.ENABLE_PRODUCTION_AUTOMATION === "true" && ctx?.waitUntil) {
             ctx.waitUntil(drainProductionAutomation({ env, MongoClient, runReconciliation: false,
               postbackIds: events.comments.length === 0 ? stored.insertedPostbackIds : [] }).catch(error => {
               console.error("Production automation drain unavailable", error?.name || "Error");
@@ -1444,7 +1444,7 @@ export default {
           // Only process after durable storage, and only with the staging
           // pipeline explicitly enabled. The provider acknowledgment does not
           // depend on Graph delivery, which can be retried/reconciled separately.
-          if (stored.inserted > 0 && env?.ENABLE_STAGING_BACKGROUND === "true" && ctx?.waitUntil) {
+          if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0) &&\n          env?.ENABLE_STAGING_BACKGROUND === "true" && ctx?.waitUntil) {
             // Acknowledge Meta once Mongo has durably accepted the event.
             // Process asynchronously: Graph latency must not trigger Meta retries.
             ctx.waitUntil(drainStagingInbox({ env, MongoClient }).catch(error => {
