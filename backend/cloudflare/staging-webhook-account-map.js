@@ -10,5 +10,5 @@ export function mapApprovedStagingWebhookEvents(events, env) {
   const map = rows => rows
     .filter(event => String(event.entryId) === webhookId)
     .map(event => ({ ...event, webhookEntryId: webhookId, entryId: graphId }));
-  return { comments: map(events.comments || []), postbacks: map(events.postbacks || []) };
+  return { comments: map(events.comments || []), postbacks: map(events.postbacks || []), messages: map(events.messages || []) };
 }
