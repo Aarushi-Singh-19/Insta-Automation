@@ -72,7 +72,10 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const followUpMessages = Array.isArray(input.followUpMessages)
         ? input.followUpMessages.slice(0, 5).map(item => ({
           delayMinutes: Number(item?.delayMinutes),
-          message: asText(item?.message, 1000)
+          message: asText(item?.message, 1000),
+          buttons: Array.isArray(item?.buttons) ? item.buttons.slice(0, 3).map(button => ({
+            title: asText(button?.title, 20), url: asText(button?.url, 2048)
+          })).filter(button => button.title && validUrl(button.url)) : []
         })).filter(item => item.message)
         : (asText(input.followUpMessage, 1000)
           ? [{ delayMinutes: Number(input.followUpDelayMinutes) || 15, message: asText(input.followUpMessage, 1000) }]
@@ -161,7 +164,10 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
     const followUpMessages = Array.isArray(input.followUpMessages)
       ? input.followUpMessages.slice(0, 5).map(item => ({
         delayMinutes: Number(item?.delayMinutes),
-        message: asText(item?.message, 1000)
+          message: asText(item?.message, 1000),
+          buttons: Array.isArray(item?.buttons) ? item.buttons.slice(0, 3).map(button => ({
+            title: asText(button?.title, 20), url: asText(button?.url, 2048)
+          })).filter(button => button.title && validUrl(button.url)) : []
       })).filter(item => item.message)
       : (asText(input.followUpMessage, 1000)
         ? [{ delayMinutes: Number(input.followUpDelayMinutes) || 15, message: asText(input.followUpMessage, 1000) }]
