@@ -32,3 +32,31 @@ test("invalid event IDs fail before any database access", async () => {
 test("empty webhook envelope does not open a database connection", async () => {
   assert.deepEqual(await persistInstagramInbox({ env, MongoClient: class {}, events: { comments: [], postbacks: [] } }), { durable: true, received: 0, inserted: 0 });
 });
+
+test("persists incoming messages with stable owner-scoped deduplication keys", async () => {
+  const stored = new Set();
+  class Client {
+    async connect() {}
+    db(name) {
+      assert.equal(name, "triggerdm_staging");
+      return { collection(collection) {
+        assert.equal(collection, "cloudflare_staging_webhook_inbox");
+        return { async updateOne(filter, update, options) {
+          assert.equal(options.upsert, true);
+          assert.equal(update.$setOnInsert.kind, "message");
+          if (stored.has(filter._id)) return { upsertedCount: 0 };
+          stored.add(filter._id);
+          return { upsertedCount: 1 };
+        } };
+      } };
+    }
+    async close() {}
+  }
+  const events = { comments: [], postbacks: [], messages: [{
+    entryId: "789", senderId: "321", recipientId: "789", messageId: "mid-123",
+    text: "Please send the details", quickReplyPayload: "WELCOME_CTA:abc"
+  }] };
+  assert.equal((await persistInstagramInbox({ env, MongoClient: Client, events })).inserted, 1);
+  assert.equal((await persistInstagramInbox({ env, MongoClient: Client, events })).inserted, 0);
+  assert.deepEqual([...stored], ["message:789:mid-123"]);
+});
