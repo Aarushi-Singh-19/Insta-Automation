@@ -20,6 +20,12 @@ function usagePeriod(user, now) {
   if (!start || !end || start > now || end <= now || user?.subscriptionStatus !== "active") return null;
   return { period: "billing", key: "billing:" + start.toISOString(), limit: 100000 };
 }
+function productionCutoff(env) {
+  if (env?.TRIGGERDM_RUNTIME !== "production") return null;
+  const value = env?.PRODUCTION_AUTOMATIC_SEND_NOT_BEFORE;
+  const date = typeof value === "string" ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
 function interactionDate(event, receivedAt) {
   return toDate(event?.timestamp) || toDate(event?.messageTimestamp) || receivedAt || new Date();
 }
@@ -97,6 +103,11 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           summary.ignored++; continue;
         }
       }
+      if (productionCutoff(env) && (!eventRow.receivedAt || eventRow.receivedAt < productionCutoff(env))) {
+        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+          { $set: { status: "ignored", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
+        summary.ignored++; continue;
+      }
       const interactedAt = interactionDate(event, eventRow.receivedAt);
       const expiresAt = new Date(interactedAt.getTime() + 24 * 3600000);
       const safeSequence = sequence.slice(0, 5).filter(item =>
@@ -159,6 +170,15 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const item = claimed?.value ?? claimed;
       if (!item?._id) break;
       summary.inspected++;
+      const cutoff = productionCutoff(env);
+      if (cutoff) {
+        const interaction = await db.collection(prefix + "_webhook_inbox").findOne({ _id: item.interactionInboxId });
+        if (!interaction?.receivedAt || interaction.receivedAt < cutoff) {
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "blocked", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
+          summary.blocked++; continue;
+        }
+      }
       if (!(item.windowExpiresAt instanceof Date) || now >= item.windowExpiresAt) {
         await followups.updateOne({ _id: item._id, status: "sending" },
           { $set: { status: "expired", outcome: "MESSAGING_WINDOW_EXPIRED", updatedAt: now } });
