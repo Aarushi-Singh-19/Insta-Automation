@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFollowupSchedule, isFollowupWindowOpen } from "./followup-engine.js";
+import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback } from "./followup-engine.js";
 
 const start = new Date("2026-12-29T10:00:00.000Z");
 
@@ -33,4 +33,10 @@ test("enforces the 24-hour messaging window boundary", () => {
   assert.equal(isFollowupWindowOpen({ interactionAt: start, now: new Date("2026-12-29T23:59:59.999Z") }), true);
   assert.equal(isFollowupWindowOpen({ interactionAt: start, now: new Date("2026-12-30T10:00:00.000Z") }), false);
   assert.equal(isFollowupWindowOpen({ interactionAt: start, now: new Date("2026-12-29T09:59:59.999Z") }), false);
+});
+
+test("recognizes only the welcome follow-up CTA, never the Follow Gate postback", () => {
+  assert.equal(isQualifyingFollowupPostback({ postback: { payload: "TRIGGERDM:FOLLOWUP:123:456" } }), true);
+  assert.equal(isQualifyingFollowupPostback({ postback: { payload: "VERIFY:follow:comment:123:456" } }), false);
+  assert.equal(isQualifyingFollowupPostback({ postback: { payload: "https://example.com" } }), false);
 });
