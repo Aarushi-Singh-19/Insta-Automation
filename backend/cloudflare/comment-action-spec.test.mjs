@@ -44,3 +44,25 @@ test("uses the planner-assigned round-robin slot for each commenter", () => {
   assert.equal(resultFor(2).spec.reply.message, "reply three");
   assert.equal(resultFor(3).spec.reply.message, "reply one");
 });
+
+test("adds a distinct welcome reply CTA when follow-ups are enabled", () => {
+  const result = build({ campaign: { ...campaign, settings: {
+    ...campaign.settings, followUpEnabled: true, welcomeCtaText: "Send details"
+  } } });
+  assert.equal(result.ready, true);
+  assert.deepEqual(result.spec.dm.buttons.at(-1), {
+    type: "postback", title: "Send details", payload: "TRIGGERDM:FOLLOWUP:999:123"
+  });
+});
+test("reserves a button slot for the welcome CTA", () => {
+  const result = build({ campaign: { ...campaign, settings: {
+    ...campaign.settings, followUpEnabled: true,
+    dmButtons: [
+      { title: "First", url: "https://example.com/1" },
+      { title: "Second", url: "https://example.com/2" },
+      { title: "Third", url: "https://example.com/3" }
+    ]
+  } } });
+  assert.equal(result.ready, false);
+  assert.equal(result.reason, "INVALID_DM_BUTTONS");
+});
