@@ -39,6 +39,10 @@ export function buildFollowupSchedule({ messages, interactionAt }) {
   if (!start || !Array.isArray(messages)) return [];
   const rows = messages.slice(0, 5).map((item, sequence) => ({
     sequence, message: typeof item?.message === "string" ? item.message.trim() : "",
+    buttons: Array.isArray(item?.buttons) ? item.buttons.slice(0, 3).map(button => ({
+      title: typeof button?.title === "string" ? button.title.trim().slice(0, 20) : "",
+      url: typeof button?.url === "string" ? button.url.trim() : ""
+    })).filter(button => button.title && /^https:\/\//i.test(button.url)) : [],
     delayMinutes: item?.delayMinutes,
     dueAt: new Date(start.getTime() + Number(item?.delayMinutes) * 60000),
     windowExpiresAt: new Date(start.getTime() + 24 * 3600000)
@@ -172,7 +176,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           _id: id, conversationId: String(source._id), sourceInboxId: String(source._id),
           interactionInboxId: String(eventRow._id), campaignId: campaign._id,
           userId: campaign.userId, accountId, recipientId: senderId,
-          sequence: index, message: item.message, dueAt, windowExpiresAt: item.windowExpiresAt,
+          sequence: index, message: item.message, buttons: item.buttons || [], dueAt, windowExpiresAt: item.windowExpiresAt,
           status: "pending", createdAt: now
         } }, { upsert: true });
         scheduled += result.upsertedCount || 0;
@@ -261,7 +265,9 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
         : null;
       const configuredFollowup = campaign?.settings?.followUpMessages?.[item.sequence];
       if (!campaign || campaign.settings?.followUpEnabled !== true || !configuredFollowup ||
-          configuredFollowup.message !== item.message || !account || !user ||
+          configuredFollowup.message !== item.message ||
+          JSON.stringify(configuredFollowup.buttons || []) !== JSON.stringify(item.buttons || []) ||
+          !account || !user ||
           !automation || !digits(item.recipientId) || (production
             ? !account.pageAccessToken && !account.accessToken
             : String(account.instagramBusinessId) !== String(env.STAGING_SEND_INSTAGRAM_BUSINESS_ID))) {
@@ -325,7 +331,7 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
         const result = await sendInstagramDM({
           accessToken: account.pageAccessToken || account.accessToken,
           instagramBusinessId: account.instagramBusinessId, recipientId: item.recipientId,
-          message: item.message, fetchImpl
+          message: item.message, buttons: item.buttons || [], fetchImpl
         });
         const completedAt = new Date();
         await db.collection(prefix + "_action_sends").updateOne({ _id: sendId, status: "sending" },
