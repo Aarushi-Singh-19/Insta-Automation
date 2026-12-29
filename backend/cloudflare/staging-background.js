@@ -35,5 +35,5 @@ export async function drainStagingInbox({ env, MongoClient, plan = planPendingIn
       : (() => { throw new Error("STAGING_EXCLUSIVE_SEND_OWNERSHIP_REQUIRED"); })())
     : { skipped: "disabled" };
   return { planned: planned.processed, prepared: prepared.prepared, reconciliation, postbacks,
-    execution, instagramMessagesSent: execution.skipped === "disabled" ? false : "requires-provider-verification" };
+    followupScheduling, followupDelivery, execution, instagramMessagesSent: execution.skipped === "disabled" ? false : "requires-provider-verification" };
 }
