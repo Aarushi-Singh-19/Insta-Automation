@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildFollowupSchedule, isFollowupWindowOpen } from "./followup-engine.js";
+
+const start = new Date("2026-12-29T10:00:00.000Z");
+
+test("schedules up to five increasing messages from the qualifying interaction", () => {
+  const rows = buildFollowupSchedule({ interactionAt: start, messages: [
+    { delayMinutes: 5, message: "First reminder" },
+    { delayMinutes: 30, message: "Second reminder" },
+    { delayMinutes: 90, message: "Third reminder" },
+    { delayMinutes: 180, message: "Fourth reminder" },
+    { delayMinutes: 600, message: "Fifth reminder" },
+    { delayMinutes: 700, message: "Ignored sixth reminder" }
+  ] });
+  assert.equal(rows.length, 5);
+  assert.equal(rows[0].dueAt.toISOString(), "2026-12-29T10:05:00.000Z");
+  assert.equal(rows[4].dueAt.toISOString(), "2026-12-29T20:00:00.000Z");
+  assert.equal(rows[0].windowExpiresAt.toISOString(), "2026-12-30T10:00:00.000Z");
+});
+
+test("rejects invalid delays and blank follow-up messages", () => {
+  const rows = buildFollowupSchedule({ interactionAt: start, messages: [
+    { delayMinutes: 0, message: "Too early" },
+    { delayMinutes: 1440, message: "Outside window" },
+    { delayMinutes: 10, message: " " },
+    { delayMinutes: 15, message: "Valid" }
+  ] });
+  assert.deepEqual(rows.map(row => row.message), ["Valid"]);
+});
+
+test("enforces the 24-hour messaging window boundary", () => {
+  assert.equal(isFollowupWindowOpen({ interactionAt: start, now: new Date("2026-12-29T23:59:59.999Z") }), true);
+  assert.equal(isFollowupWindowOpen({ interactionAt: start, now: new Date("2026-12-30T10:00:00.000Z") }), false);
+  assert.equal(isFollowupWindowOpen({ interactionAt: start, now: new Date("2026-12-29T09:59:59.999Z") }), false);
+});
