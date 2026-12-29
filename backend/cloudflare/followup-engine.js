@@ -199,7 +199,7 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
   if (production) {
     if (env.ENABLE_PRODUCTION_FOLLOWUP_SEND !== "true" ||
         env.ENABLE_PRODUCTION_INSTAGRAM_SEND !== "true") return { skipped: "disabled" };
-  } else if (env.ENABLE_STAGING_FOLLOWUP_SEND !== "true" ||
+  } else if (env.ENABLE_STAGING_BACKGROUND_SEND !== "true" ||
       env.ENABLE_STAGING_INSTAGRAM_SEND !== "true" ||
       env.ENABLE_STAGING_EXCLUSIVE_SEND_OWNERSHIP !== "true" ||
       !digits(env.STAGING_SEND_INSTAGRAM_BUSINESS_ID)) return { skipped: "disabled" };
