@@ -67,7 +67,9 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const commentReplyMessage = commentReplyMessages[0] || "";
       const followGate = input.followGate === true;
       const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
-      const followUpEnabled = input.followUpEnabled === true;\n    const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";\n      const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
+      const followUpEnabled = input.followUpEnabled === true;
+    const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
+      const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
       const followUpMessages = Array.isArray(input.followUpMessages)
         ? input.followUpMessages.slice(0, 5).map(item => ({
           delayMinutes: Number(item?.delayMinutes),
