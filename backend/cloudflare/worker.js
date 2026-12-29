@@ -1444,7 +1444,7 @@ export default {
           // Only process after durable storage, and only with the staging
           // pipeline explicitly enabled. The provider acknowledgment does not
           // depend on Graph delivery, which can be retried/reconciled separately.
-          if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0) &&
+          if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0 || events.messages.length > 0) &&
           env?.ENABLE_STAGING_BACKGROUND === "true" && ctx?.waitUntil) {
             // Acknowledge Meta once Mongo has durably accepted the event.
             // Process asynchronously: Graph latency must not trigger Meta retries.
