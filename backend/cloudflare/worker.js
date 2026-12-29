@@ -127,10 +127,9 @@ export default {
             commentChanges, comments: events.comments.length, postbacks: events.postbacks.length,
             messages: events.messages.length, inserted: stored.inserted, needsReview: stored.needsReview,
           });
-          if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0) &&
+          if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0 || events.messages.length > 0) &&
               env.ENABLE_PRODUCTION_AUTOMATION === "true" && ctx?.waitUntil) {
-            ctx.waitUntil(drainProductionAutomation({ env, MongoClient, runReconciliation: false,
-              postbackIds: events.comments.length === 0 ? stored.insertedPostbackIds : [] }).catch(error => {
+            ctx.waitUntil(drainProductionAutomation({ env, MongoClient }).catch(error => {
               console.error("Production automation drain unavailable", error?.name || "Error");
             }));
           }
