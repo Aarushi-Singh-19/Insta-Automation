@@ -152,7 +152,6 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           { $set: { status: "ignored", outcome: "SUPERSEDED_BY_NEWER_INTERACTION", updatedAt: now } });
         summary.ignored++; continue;
       }
-      const expiresAt = new Date(interactedAt.getTime() + 24 * 3600000);
       const safeSequence = buildFollowupSchedule({ messages: sequence, interactionAt: interactedAt });
       if (!safeSequence.length) {
         await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
