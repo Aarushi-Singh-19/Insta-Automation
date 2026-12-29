@@ -51,3 +51,12 @@ test("ignores outbound message echoes and keeps CTA postbacks separate", () => {
   assert.equal(events.postbacks.length, 1);
   assert.equal(events.postbacks[0].postback.payload, "WELCOME_CTA:token-1");
 });
+
+test("ignores malformed incoming message identifiers", () => {
+  const payload = wrap([], [
+    { sender: { id: "333" }, recipient: { id: "123456" }, message: { text: "missing mid" } },
+    { sender: { id: "not-an-id" }, recipient: { id: "123456" }, message: { mid: "m_bad" } }
+  ]);
+  const events = extractInstagramEvents(payload);
+  assert.equal(events.messages.length, 0);
+});
