@@ -5,6 +5,7 @@ import { reconcileStagingStates } from "./staging-reconciliation.js";
 import { triageStagingPostbacks } from "./staging-postback-triage.js";
 import { processStagingFollowPostbacks } from "./staging-follow-postback-processor.js";
 import { executeStagingActions } from "./staging-action-executor.js";
+import { scheduleQualifyingFollowups, deliverDueFollowups } from "./followup-engine.js";
 
 export async function drainStagingInbox({ env, MongoClient, plan = planPendingInbox, prepare = prepareStagingActionOutbox, reconcile = reconcileStagingStates, triage = triageStagingPostbacks, verifyPostbacks = processStagingFollowPostbacks, execute = executeStagingActions, fetchImpl = fetch }) {
   if (env?.ENABLE_STAGING_BACKGROUND !== "true") return { skipped: "disabled" };
@@ -12,6 +13,8 @@ export async function drainStagingInbox({ env, MongoClient, plan = planPendingIn
   if (env?.ENABLE_STAGING_PLANNER !== "true" || env?.ENABLE_STAGING_ACTION_PREPARATION !== "true") {
     throw new Error("STAGING_PLANNER_FLAGS_REQUIRED");
   }
+  const followupScheduling = await scheduleQualifyingFollowups({ env, MongoClient, limit: 20 });
+  const followupDelivery = await deliverDueFollowups({ env, MongoClient, fetchImpl, limit: 5 });
   const reconciliation = await reconcile({ env, MongoClient });
   const postbacks = env?.ENABLE_STAGING_FOLLOW_POSTBACK_PROCESSOR === "true"
     ? await verifyPostbacks({ env, MongoClient, fetchImpl, limit: 5 })
