@@ -32,6 +32,7 @@ function Automations() {
   const [followGate, setFollowGate] = useState(false);
   const [followGateMessage, setFollowGateMessage] = useState("Please follow our profile to unlock your DM! 💖");
   const [followUpEnabled, setFollowUpEnabled] = useState(false);
+  const [welcomeCtaText, setWelcomeCtaText] = useState("Send me the details");
   const [followUpMessages, setFollowUpMessages] = useState([{ id: 1, delayMinutes: 120, message: "" }]);
   const [selectedPostUrl, setSelectedPostUrl] = useState("");
 
@@ -143,6 +144,7 @@ function Automations() {
         followGate,
         followGateMessage,
         followUpEnabled,
+        welcomeCtaText,
         followUpMessages: normalizedFollowUps,
       };
 
@@ -194,6 +196,7 @@ function Automations() {
       setFollowGate(false);
       setFollowGateMessage("Please follow our profile to unlock your DM! 💖");
       setFollowUpEnabled(false);
+      setWelcomeCtaText("Send me the details");
       setFollowUpMessages([{ id: 1, delayMinutes: 120, message: "" }]);
       setSelectedPostId("");
       setSelectedPostUrl("");
@@ -273,6 +276,7 @@ function Automations() {
     setFollowGate(automation.followGate);
     setFollowGateMessage(automation.followGateMessage || "Please follow our profile to unlock your DM! 💖");
     setFollowUpEnabled(automation.followUpEnabled === true);
+    setWelcomeCtaText(automation.welcomeCtaText || "Send me the details");
     const savedFollowUps = Array.isArray(automation.followUpMessages) && automation.followUpMessages.length
       ? automation.followUpMessages
       : automation.followUpMessage
@@ -780,6 +784,9 @@ function Automations() {
                   Schedule up to 5 custom reminders after a qualifying Instagram interaction. Messages are sent only while Meta's 24-hour messaging window remains open.
                 </p>
                 {followUpEnabled && <>
+                  <label style={{ display: "block", margin: "12px 0 6px", fontSize: "12px", fontWeight: 700 }}>WELCOME DM BUTTON TEXT</label>
+                  <input value={welcomeCtaText} onChange={(e) => setWelcomeCtaText(e.target.value.slice(0, 20))} maxLength={20} placeholder="Send me the details" style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
+                  <p style={{ margin: "6px 0 12px", fontSize: "12px", color: "#6B7280" }}>Follow-ups begin only after the person taps this reply button or sends you a message. Link clicks alone do not qualify.</p>
                   {followUpMessages.map((item, index) => (
                     <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(130px, 0.8fr) minmax(220px, 2fr) auto", gap: "12px", alignItems: "start", padding: "14px 0", borderTop: "1px solid #E5E7EB" }}>
                       <div>
