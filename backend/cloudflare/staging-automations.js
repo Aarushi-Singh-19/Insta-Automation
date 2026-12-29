@@ -67,7 +67,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const commentReplyMessage = commentReplyMessages[0] || "";
       const followGate = input.followGate === true;
       const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
-      const followUpEnabled = input.followUpEnabled === true;
+      const followUpEnabled = input.followUpEnabled === true;\n    const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";\n      const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
       const followUpMessages = Array.isArray(input.followUpMessages)
         ? input.followUpMessages.slice(0, 5).map(item => ({
           delayMinutes: Number(item?.delayMinutes),
@@ -100,7 +100,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const now = new Date();
       const fields = { triggerType, instagramMediaId: mediaId, instagramMediaUrl: mediaUrl,
         commentTriggerType, keywords, dmMessage, dmButtons, commentReplyEnabled,
-        commentReplyMessage, commentReplyMessages, followGate, followGateMessage, followUpEnabled, followUpDelayMinutes, followUpMessage, followUpMessages, updatedAt: now };
+        commentReplyMessage, commentReplyMessages, followGate, followGateMessage, followUpEnabled, welcomeCtaText, followUpDelayMinutes, followUpMessage, followUpMessages, updatedAt: now };
       const campaignFilter = { userId, $or: [{ automationId: id }, { name: "Automation - " + id }] };
       const session = client.startSession();
       try {
@@ -124,7 +124,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
             postIds: triggerType === "specific-post" ? [mediaId] : [],
             "settings.dmMessage": dmMessage, "settings.dmButtons": dmButtons,
             "settings.enableDM": true, "settings.enableReply": commentReplyEnabled,
-            "settings.followUpEnabled": followUpEnabled,
+            "settings.followUpEnabled": followUpEnabled, "settings.welcomeCtaText": welcomeCtaText,
             "settings.followUpDelayMinutes": followUpDelayMinutes,
             "settings.followUpMessage": followUpMessage, "settings.followUpMessages": followUpMessages,
             "gate.gateType": followGate ? "FOLLOW" : "NONE",
@@ -213,7 +213,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       triggerType, instagramMediaId: mediaId, instagramMediaUrl: mediaUrl, instagramAccountId: String(account.instagramBusinessId || ""),
       postIds: triggerType === "specific-post" ? [mediaId] : [],
       status: "active", ruleIds: [ruleId],
-      settings: { enableDM: true, enableReply: commentReplyEnabled, dmMessage, dmButtons, followUpEnabled, followUpDelayMinutes, followUpMessage, followUpMessages, minDelaySeconds: 10, maxDelaySeconds: 40 },
+      settings: { enableDM: true, enableReply: commentReplyEnabled, dmMessage, dmButtons, followUpEnabled, welcomeCtaText, followUpDelayMinutes, followUpMessage, followUpMessages, minDelaySeconds: 10, maxDelaySeconds: 40 },
       gate: { gateType: followGate ? "FOLLOW" : "NONE", status: followGate ? "enabled" : "disabled",
         openingMessage: followGate ? followGateMessage : "", buttonText: "I'm Following" },
       metrics: { commentsProcessed: 0, repliesSent: 0, dmsSent: 0, errors: 0 },
