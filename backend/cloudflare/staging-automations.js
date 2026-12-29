@@ -68,6 +68,8 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const followGate = input.followGate === true;
       const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
       const followUpEnabled = input.followUpEnabled === true;
+      const welcomeMessageEnabled = input.welcomeMessageEnabled === true || followUpEnabled;
+      const welcomeMessage = asText(input.welcomeMessage, 1000) || "Hey!\n\nThanks for your interest. Happy to send this across 😊\n\nClick below and I’ll share the link in a sec ✨";
       const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
       const followUpMessages = Array.isArray(input.followUpMessages)
         ? input.followUpMessages.slice(0, 5).map(item => ({
@@ -105,7 +107,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const now = new Date();
       const fields = { triggerType, instagramMediaId: mediaId, instagramMediaUrl: mediaUrl,
         commentTriggerType, keywords, dmMessage, dmButtons, commentReplyEnabled,
-        commentReplyMessage, commentReplyMessages, followGate, followGateMessage, followUpEnabled, welcomeCtaText, followUpDelayMinutes, followUpMessage, followUpMessages, updatedAt: now };
+        commentReplyMessage, commentReplyMessages, followGate, followGateMessage, welcomeMessageEnabled, welcomeMessage, followUpEnabled, welcomeCtaText, followUpDelayMinutes, followUpMessage, followUpMessages, updatedAt: now };
       const campaignFilter = { userId, $or: [{ automationId: id }, { name: "Automation - " + id }] };
       const session = client.startSession();
       try {
@@ -129,7 +131,8 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
             postIds: triggerType === "specific-post" ? [mediaId] : [],
             "settings.dmMessage": dmMessage, "settings.dmButtons": dmButtons,
             "settings.enableDM": true, "settings.enableReply": commentReplyEnabled,
-            "settings.followUpEnabled": followUpEnabled, "settings.welcomeCtaText": welcomeCtaText,
+            "settings.followUpEnabled": followUpEnabled, "settings.welcomeMessageEnabled": welcomeMessageEnabled,
+            "settings.welcomeMessage": welcomeMessage, "settings.welcomeCtaText": welcomeCtaText,
             "settings.followUpDelayMinutes": followUpDelayMinutes,
             "settings.followUpMessage": followUpMessage, "settings.followUpMessages": followUpMessages,
             "gate.gateType": followGate ? "FOLLOW" : "NONE",
@@ -160,6 +163,8 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
     const mediaUrl = asText(input.instagramMediaUrl, 2048);
     const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
     const followUpEnabled = input.followUpEnabled === true;
+    const welcomeMessageEnabled = input.welcomeMessageEnabled === true || followUpEnabled;
+    const welcomeMessage = asText(input.welcomeMessage, 1000) || "Hey!\n\nThanks for your interest. Happy to send this across 😊\n\nClick below and I’ll share the link in a sec ✨";
     const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
     const followUpMessages = Array.isArray(input.followUpMessages)
       ? input.followUpMessages.slice(0, 5).map(item => ({
