@@ -4,10 +4,10 @@ import { validateStagingMongoConfig } from "./staging-mongodb.js";
 export async function persistInstagramInbox({ env, MongoClient, events, receivedAt = new Date() }) {
   const { uri, dbName } = validateStagingMongoConfig(env);
   if (typeof MongoClient !== "function") throw new TypeError("MongoClient required");
-  if (!events || !Array.isArray(events.comments) || !Array.isArray(events.postbacks)) throw new TypeError("INVALID_EVENTS");
+  if (!events || !Array.isArray(events.comments) || !Array.isArray(events.postbacks) ||\n      (events.messages !== undefined && !Array.isArray(events.messages))) throw new TypeError("INVALID_EVENTS");
   // Reject oversized or malformed envelopes before any database writes.
   // Meta may retry failed deliveries; bounded input prevents excessive work.
-  if (events.comments.length + events.postbacks.length > 1000) throw new TypeError("TOO_MANY_EVENTS");
+  if (events.comments.length + events.postbacks.length + (events.messages?.length || 0) > 1000) throw new TypeError("TOO_MANY_EVENTS");
   const rows = [];
   for (const comment of events.comments) {
     if (!/^\d+$/.test(String(comment.eventId || ""))) throw new TypeError("INVALID_COMMENT_ID");
@@ -24,6 +24,16 @@ export async function persistInstagramInbox({ env, MongoClient, events, received
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
     const digest = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
     rows.push({ _id: "postback:" + digest, kind: "postback", event: postback });
+  }
+  for (const message of events.messages || []) {
+    if (!/^\\d+$/.test(String(message.entryId || "")) ||
+        !/^\\d+$/.test(String(message.senderId || "")) ||
+        !/^\\d+$/.test(String(message.recipientId || "")) ||
+        typeof message.messageId !== "string" || !message.messageId.trim()) {
+      throw new TypeError("INVALID_MESSAGE_EVENT");
+    }
+    rows.push({ _id: "message:" + message.entryId + ":" + message.messageId,
+      kind: "message", event: message });
   }
   if (!rows.length) return { durable: true, received: 0, inserted: 0 };
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, maxPoolSize: 1, retryWrites: true });
