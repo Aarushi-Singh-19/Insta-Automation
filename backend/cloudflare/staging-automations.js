@@ -213,7 +213,8 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       _id: automationId, user: userId, triggerType, instagramMediaId: mediaId,
       instagramMediaUrl: mediaUrl, commentTriggerType, keywords, dmMessage, dmButtons,
       commentReplyEnabled, commentReplyMessage, commentReplyMessages, followGate, followGateMessage,
-      followUpEnabled, welcomeCtaText, followUpDelayMinutes, followUpMessage, followUpMessages,
+      welcomeMessageEnabled, welcomeMessage, followUpEnabled, welcomeCtaText,
+      followUpDelayMinutes, followUpMessage, followUpMessages,
       matchType: "any", status: "active", createdAt: now, updatedAt: now
     };
     const rule = {
@@ -228,7 +229,10 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       triggerType, instagramMediaId: mediaId, instagramMediaUrl: mediaUrl, instagramAccountId: String(account.instagramBusinessId || ""),
       postIds: triggerType === "specific-post" ? [mediaId] : [],
       status: "active", ruleIds: [ruleId],
-      settings: { enableDM: true, enableReply: commentReplyEnabled, dmMessage, dmButtons, followUpEnabled, welcomeCtaText, followUpDelayMinutes, followUpMessage, followUpMessages, minDelaySeconds: 10, maxDelaySeconds: 40 },
+      settings: { enableDM: true, enableReply: commentReplyEnabled, dmMessage, dmButtons,
+        welcomeMessageEnabled, welcomeMessage, followUpEnabled, welcomeCtaText,
+        followUpDelayMinutes, followUpMessage, followUpMessages,
+        minDelaySeconds: 10, maxDelaySeconds: 40 },
       gate: { gateType: followGate ? "FOLLOW" : "NONE", status: followGate ? "enabled" : "disabled",
         openingMessage: followGate ? followGateMessage : "", buttonText: "I'm Following" },
       metrics: { commentsProcessed: 0, repliesSent: 0, dmsSent: 0, errors: 0 },
