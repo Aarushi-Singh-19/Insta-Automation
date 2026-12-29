@@ -67,9 +67,10 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         { $or: [
           { kind: "message", status: "pending" },
           { kind: "message", status: "processing_followup", processingStartedAt: { $lt: new Date(now.getTime() - 120000) } },
-          { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: "pending" },
+          { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: { $in: ["pending", "waiting_follow"] } },
           { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: "processing_followup",
-            processingStartedAt: { $lt: new Date(now.getTime() - 120000) } }
+            processingStartedAt: { $lt: new Date(now.getTime() - 120000) } },
+          { kind: "message", status: "waiting_follow" }
         ] },
         { $set: { status: "processing_followup", processingStartedAt: now } },
         { sort: { receivedAt: 1, _id: 1 }, returnDocument: "after" });
@@ -123,8 +124,9 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           _id: "follow:" + String(source._id), status: "VERIFIED", recipientId: senderId
         });
         if (!gate) {
-          await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
-            { $set: { outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
+          // Preserve the qualifying interaction until Follow Gate verification completes.
+          await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+            { $set: { status: "waiting_follow", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
           summary.ignored++; continue;
         }
       }
