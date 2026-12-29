@@ -61,9 +61,12 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
     const db = client.db(dbName), inbox = db.collection(prefix + "_webhook_inbox");
     for (let i = 0; i < limit; i++) {
       const claimed = await inbox.findOneAndUpdate(
-        { kind: { $in: ["message", "postback"] }, $or: [
-          { status: "pending" },
-          { status: "processing_followup", processingStartedAt: { $lt: new Date(now.getTime() - 120000) } }
+        { $or: [
+          { kind: "message", status: "pending" },
+          { kind: "message", status: "processing_followup", processingStartedAt: { $lt: new Date(now.getTime() - 120000) } },
+          { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: "pending" },
+          { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: "processing_followup",
+            processingStartedAt: { $lt: new Date(now.getTime() - 120000) } }
         ] },
         { $set: { status: "processing_followup", processingStartedAt: now } },
         { sort: { receivedAt: 1, _id: 1 }, returnDocument: "after" });
@@ -197,6 +200,16 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
             { $set: { status: "blocked", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
           summary.blocked++; continue;
         }
+      }
+      const newerInteraction = await db.collection(prefix + "_webhook_inbox").findOne({
+        kind: { $in: ["message", "postback"] }, "event.entryId": item.accountId,
+        "event.senderId": item.recipientId, receivedAt: { $gt: item.createdAt },
+        $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }]
+      }, { projection: { _id: 1 } });
+      if (newerInteraction) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", updatedAt: now } });
+        summary.blocked++; continue;
       }
       if (!(item.windowExpiresAt instanceof Date) || now >= item.windowExpiresAt) {
         await followups.updateOne({ _id: item._id, status: "sending" },
