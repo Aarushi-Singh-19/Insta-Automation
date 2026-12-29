@@ -194,16 +194,16 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       summary.inspected++;
       const cutoff = productionCutoff(env);
       if (cutoff) {
-        const interaction = await db.collection(prefix + "_webhook_inbox").findOne({ _id: item.interactionInboxId });
-        if (!interaction?.receivedAt || interaction.receivedAt < cutoff) {
+        if (!interactionRow?.receivedAt || interactionRow.receivedAt < cutoff) {
           await followups.updateOne({ _id: item._id, status: "sending" },
             { $set: { status: "blocked", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
           summary.blocked++; continue;
         }
       }
+      const interactionRow = await db.collection(prefix + "_webhook_inbox").findOne({ _id: item.interactionInboxId }, { projection: { receivedAt: 1 } });
       const newerInteraction = await db.collection(prefix + "_webhook_inbox").findOne({
         kind: { $in: ["message", "postback"] }, "event.entryId": item.accountId,
-        "event.senderId": item.recipientId, receivedAt: { $gt: item.createdAt },
+        "event.senderId": item.recipientId, receivedAt: { $gt: (interactionRow?.receivedAt || item.createdAt) },
         $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }]
       }, { projection: { _id: 1 } });
       if (newerInteraction) {
