@@ -2,22 +2,30 @@ import { validateProductionMongoConfig } from "./production-mongodb.js";
 
 async function inboxKey(kind, accountId, event) {
   if (kind === "comment") return "comment:" + accountId + ":" + event.eventId;
-  const source = kind === "message" ? JSON.stringify([accountId, event.messageId]) :\n    JSON.stringify([accountId, event.senderId, event.recipientId, event.timestamp ?? null, event.postback]);
+  const source = kind === "message" ? JSON.stringify([accountId, event.messageId]) :
+    JSON.stringify([accountId, event.senderId, event.recipientId, event.timestamp ?? null, event.postback]);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
-  return "postback:" + Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+  return kind + ":" + Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 // Production multi-account ingress. Do not acknowledge events unless every
 // accepted event is durably stored. Execution remains a separate release gate.
 export async function persistProductionInstagramEvents({ env, MongoClient, events }) {
-  if (!events || !Array.isArray(events.comments) || !Array.isArray(events.postbacks) ||\n      (events.messages !== undefined && !Array.isArray(events.messages))) throw new Error("INVALID_EVENTS");
+  if (!events || !Array.isArray(events.comments) || !Array.isArray(events.postbacks) ||
+      (events.messages !== undefined && !Array.isArray(events.messages))) throw new Error("INVALID_EVENTS");
   // Reject malformed events before opening a connection or writing a partial batch.
   for (const event of events.comments) {
     if (!/^\d+$/.test(String(event?.entryId || "")) ||
         !/^\d+$/.test(String(event?.eventId || "")) ||
         !/^\d+$/.test(String(event?.postId || ""))) throw new Error("INVALID_COMMENT_EVENT");
   }
-  for (const event of events.messages || []) {\n    if (!/^\\d+$/.test(String(event?.entryId || "")) ||\n        !/^\\d+$/.test(String(event?.senderId || "")) ||\n        !/^\\d+$/.test(String(event?.recipientId || "")) ||\n        typeof event?.messageId !== "string" || !event.messageId.trim()) throw new Error("INVALID_MESSAGE_EVENT");\n  }\n  for (const event of events.postbacks) {
+  for (const event of events.messages || []) {
+    if (!/^\d+$/.test(String(event?.entryId || "")) ||
+        !/^\d+$/.test(String(event?.senderId || "")) ||
+        !/^\d+$/.test(String(event?.recipientId || "")) ||
+        typeof event?.messageId !== "string" || !event.messageId.trim()) throw new Error("INVALID_MESSAGE_EVENT");
+  }
+  for (const event of events.postbacks) {
     if (!/^\d+$/.test(String(event?.entryId || "")) ||
         !/^\d+$/.test(String(event?.senderId || "")) ||
         !/^\d+$/.test(String(event?.recipientId || "")) ||
@@ -30,7 +38,8 @@ export async function persistProductionInstagramEvents({ env, MongoClient, event
     await client.connect();
     const db = client.db(dbName);
     const entries = [...events.comments.map(event => ({ kind: "comment", event })),
-      ...events.postbacks.map(event => ({ kind: "postback", event })),\n      ...(events.messages || []).map(event => ({ kind: "message", event }))];
+      ...events.postbacks.map(event => ({ kind: "postback", event })),
+      ...(events.messages || []).map(event => ({ kind: "message", event }))];
     const owners = [...new Set(entries.map(row => String(row.event.entryId || "")))];
     if (owners.some(x => !/^\d+$/.test(x))) throw new Error("INVALID_WEBHOOK_OWNER");
     // The existing InstagramAccount model uses instagramBusinessId for the
@@ -82,7 +91,7 @@ export async function persistProductionInstagramEvents({ env, MongoClient, event
       const reason = ambiguousOwners.has(ownerId) ? "AMBIGUOUS_ACCOUNT_OWNER" :
         !/^\d+$/.test(account?.instagramBusinessId || "") || !/^[a-f0-9]{24}$/i.test(String(account?.userId || ""))
           ? "UNMAPPED_INSTAGRAM_OWNER" :
-          account.approvedAlias && row.kind === "postback" &&
+          account.approvedAlias && row.kind !== "comment" &&
             ![ownerId, account.instagramBusinessId].includes(String(event.recipientId))
             ? "MISMATCHED_POSTBACK_RECIPIENT" : null;
       const accountId = reason ? ownerId : account.instagramBusinessId;
