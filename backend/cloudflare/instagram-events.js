@@ -26,7 +26,7 @@ export function extractInstagramEvents(payload) {
       if (ownerId && authorId && ownerId === authorId) continue;
       const eventId = value.id == null ? "" : String(value.id);
       const postId = value.media?.id ?? value.media_id;
-      if (!/^\\d+$/.test(ownerId) || !/^\\d+$/.test(eventId) || !/^\\d+$/.test(String(postId || ""))) continue;
+      if (!/^\d+$/.test(ownerId) || !/^\d+$/.test(eventId) || !/^\d+$/.test(String(postId || ""))) continue;
       comments.push({
         entryId: ownerId, eventId, postId: String(postId),
         commentText: typeof value.text === "string" ? value.text : "",
@@ -35,9 +35,9 @@ export function extractInstagramEvents(payload) {
       });
     }
     for (const item of Array.isArray(entry?.messaging) ? entry.messaging : []) {
-      if (!/^\\d+$/.test(ownerId) ||
-          !/^\\d+$/.test(String(item?.sender?.id || "")) ||
-          !/^\\d+$/.test(String(item?.recipient?.id || ""))) continue;
+      if (!/^\d+$/.test(ownerId) ||
+          !/^\d+$/.test(String(item?.sender?.id || "")) ||
+          !/^\d+$/.test(String(item?.recipient?.id || ""))) continue;
       // A business echo is an outbound event, never a qualifying user action.
       if (item?.message && item.message.is_echo !== true &&
           typeof item.message.mid === "string" && item.message.mid.trim()) {
