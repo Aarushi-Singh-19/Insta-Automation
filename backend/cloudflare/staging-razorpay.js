@@ -176,11 +176,11 @@ async function verifyCaptured(env, payment, subscriptionId, fetchImpl) {
   return { payment: verified, subscriptionId: verifiedSubscription };
 }
 export async function processStagingRazorpayWebhook({ request, env, MongoClient, fetchImpl = fetch }) {
-  const { uri, dbName } = billingConfig(env);
   const raw = await request.text();
   if (raw.length > 256000) return { status: 413, data: { success: false } };
   if (!await verifyHmacSha256(raw, request.headers.get("x-razorpay-signature"),
       env.RAZORPAY_WEBHOOK_SECRET)) return { status: 403, data: { success: false, message: "Invalid signature" } };
+  const { uri, dbName } = billingConfig(env);
   let event;
   try { event = JSON.parse(raw); } catch { return { status: 400, data: { success: false } }; }
   const eventId = request.headers.get("x-razorpay-event-id") || event.id;
