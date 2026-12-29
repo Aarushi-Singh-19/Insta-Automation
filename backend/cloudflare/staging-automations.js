@@ -68,7 +68,6 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const followGate = input.followGate === true;
       const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
       const followUpEnabled = input.followUpEnabled === true;
-    const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
       const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
       const followUpMessages = Array.isArray(input.followUpMessages)
         ? input.followUpMessages.slice(0, 5).map(item => ({
@@ -78,8 +77,6 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
         : (asText(input.followUpMessage, 1000)
           ? [{ delayMinutes: Number(input.followUpDelayMinutes) || 15, message: asText(input.followUpMessage, 1000) }]
           : []);
-      if (followUpEnabled && dmButtons.length > 2) return { status: 400, body: { message: "Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons." } };
-      if (followUpEnabled && dmButtons.length > 2) return { status: 400, body: { success: false, message: "Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons." } };
     if (followUpEnabled && (!followUpMessages.length ||
           followUpMessages.length !== (Array.isArray(input.followUpMessages) ? input.followUpMessages.length : 1) ||
           followUpMessages.some((item, index) => !Number.isInteger(item.delayMinutes) ||
@@ -92,6 +89,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const dmButtons = Array.isArray(input.dmButtons) ? input.dmButtons.slice(0, 3).map(b => ({
         title: asText(b?.title, 20), url: asText(b?.url, 2048)
       })) : [];
+      if (followUpEnabled && dmButtons.length > 2) return { status: 400, body: { message: "Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons." } };
       if (!["any-post", "specific-post", "next-post"].includes(triggerType) ||
           !["keyword", "any_comment"].includes(commentTriggerType) || !dmMessage ||
           (triggerType === "specific-post" && !/^\d{5,40}$/.test(mediaId)) ||
@@ -180,6 +178,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
     const dmButtons = Array.isArray(input.dmButtons) ? input.dmButtons.slice(0, 3).map(b => ({
       title: asText(b?.title, 20), url: asText(b?.url, 2048)
     })) : [];
+    if (followUpEnabled && dmButtons.length > 2) return { status: 400, body: { success: false, message: "Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons." } };
     if (!["any-post", "specific-post", "next-post"].includes(triggerType) ||
         !["keyword", "any_comment"].includes(commentTriggerType) ||
         !dmMessage || (triggerType === "specific-post" && !/^\d{5,40}$/.test(mediaId)) ||
