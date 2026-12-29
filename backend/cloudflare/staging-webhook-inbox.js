@@ -21,7 +21,7 @@ export async function persistInstagramInbox({ env, MongoClient, events, received
     // Meta postback may have no event ID. Hash canonical payload for redelivery
     // deduplication; do not collapse unrelated events from the same sender.
     if (!postback.senderId || !postback.postback) continue;
-    const source = JSON.stringify([postback.entryId, postback.senderId, postback.recipientId, postback.postback]);
+    const source = JSON.stringify([postback.entryId, postback.senderId, postback.recipientId, postback.timestamp ?? null, postback.postback]);
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
     const digest = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
     rows.push({ _id: "postback:" + digest, kind: "postback", event: postback });
