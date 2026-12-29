@@ -91,10 +91,6 @@ function Automations() {
         alert("Each DM button needs a label (max 20 characters) and a valid HTTPS URL.");
         return;
       }
-      if (followUpEnabled && configuredButtons.length > 2) {
-        alert("Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons.");
-        return;
-      }
       if (configuredButtons.length > 0 && dmMessage.trim().length > 640) {
         alert("Instagram button DMs support up to 640 characters. Shorten the DM message before adding buttons.");
         return;
@@ -818,7 +814,7 @@ function Automations() {
                   </div>
                 </div>
                 <p style={{ color: "#6B7280", fontSize: "13px", lineHeight: 1.5, margin: "0 0 18px" }}>
-                  Add up to 3 website links that appear with your DM. Button labels can be up to 20 characters.
+                  Add up to 3 website links shown with the initial DM. Button labels can be up to 20 characters.
                 </p>
 
                 {dmButtons.map((button, index) => (
@@ -844,16 +840,13 @@ function Automations() {
 
               <section style={{ margin: "0 0 24px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
                 <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
-                  <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
+                  <input type="checkbox" checked={followUpEnabled} onChange={(e) => { setFollowUpEnabled(e.target.checked); if (e.target.checked) setWelcomeMessageEnabled(true); }} />
                   Enable follow-up DMs
                 </label>
                 <p style={{ margin: "8px 0 14px", color: "#6B7280", fontSize: "13px" }}>
                   Schedule up to 5 custom reminders after a qualifying Instagram interaction. Messages are sent only while Meta's 24-hour messaging window remains open.
                 </p>
                 {followUpEnabled && <>
-                  <label style={{ display: "block", margin: "12px 0 6px", fontSize: "12px", fontWeight: 700 }}>WELCOME DM BUTTON TEXT</label>
-                  <input value={welcomeCtaText} onChange={(e) => setWelcomeCtaText(e.target.value.slice(0, 20))} maxLength={20} placeholder="Send me the details" style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
-                  <p style={{ margin: "6px 0 12px", fontSize: "12px", color: "#6B7280" }}>Follow-ups begin only after the person taps this reply button or sends you a message. Link clicks alone do not qualify.</p>
                   {followUpMessages.map((item, index) => (
                     <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(130px, 0.8fr) minmax(220px, 2fr) auto", gap: "12px", alignItems: "start", padding: "14px 0", borderTop: "1px solid #E5E7EB" }}>
                       <div>
