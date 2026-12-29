@@ -29,6 +29,22 @@ function productionCutoff(env) {
 function interactionDate(event, receivedAt) {
   return toDate(event?.timestamp) || toDate(event?.messageTimestamp) || receivedAt || new Date();
 }
+export function isFollowupWindowOpen({ interactionAt, now = new Date() }) {
+  const start = toDate(interactionAt);
+  return Boolean(start && now instanceof Date && Number.isFinite(now.getTime()) &&
+    now >= start && now.getTime() < start.getTime() + 24 * 3600000);
+}
+export function buildFollowupSchedule({ messages, interactionAt }) {
+  const start = toDate(interactionAt);
+  if (!start || !Array.isArray(messages)) return [];
+  return messages.slice(0, 5).map((item, sequence) => ({
+    sequence, message: typeof item?.message === "string" ? item.message.trim() : "",
+    dueAt: new Date(start.getTime() + Number(item?.delayMinutes) * 60000),
+    windowExpiresAt: new Date(start.getTime() + 24 * 3600000)
+  })).filter(item => item.message && Number.isInteger(messages[item.sequence]?.delayMinutes) &&
+    messages[item.sequence].delayMinutes > 0 && messages[item.sequence].delayMinutes < 1440 &&
+    item.dueAt < item.windowExpiresAt);
+}
 function qualifyingPostback(event) {
   const payload = event?.postback?.payload;
   return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
