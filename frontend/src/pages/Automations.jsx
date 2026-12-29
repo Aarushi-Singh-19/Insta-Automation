@@ -33,7 +33,7 @@ function Automations() {
   const [followGateMessage, setFollowGateMessage] = useState("Please follow our profile to unlock your DM! 💖");
   const [followUpEnabled, setFollowUpEnabled] = useState(false);
   const [welcomeCtaText, setWelcomeCtaText] = useState("Send me the details");
-  const [followUpMessages, setFollowUpMessages] = useState([{ id: 1, delayMinutes: 120, message: "" }]);
+  const [followUpMessages, setFollowUpMessages] = useState([{ id: 1, delayMinutes: 120, message: "", buttons: [] }]);
   const [selectedPostUrl, setSelectedPostUrl] = useState("");
 
   const [automations, setAutomations] = useState([]);
@@ -99,7 +99,7 @@ function Automations() {
       }
 
       const normalizedFollowUps = followUpMessages
-        .map((item) => ({ delayMinutes: Number(item.delayMinutes), message: item.message.trim() }))
+        .map((item) => ({ delayMinutes: Number(item.delayMinutes), message: item.message.trim(), buttons: (item.buttons || []).filter((button) => button.title?.trim() && button.url?.trim()).map((button) => ({ title: button.title.trim(), url: button.url.trim() })) }))
         .filter((item) => item.message);
       if (followUpEnabled && (!normalizedFollowUps.length ||
           normalizedFollowUps.length !== followUpMessages.length ||
@@ -201,7 +201,7 @@ function Automations() {
       setFollowGateMessage("Please follow our profile to unlock your DM! 💖");
       setFollowUpEnabled(false);
       setWelcomeCtaText("Send me the details");
-      setFollowUpMessages([{ id: 1, delayMinutes: 120, message: "" }]);
+      setFollowUpMessages([{ id: 1, delayMinutes: 120, message: "", buttons: [] }]);
       setSelectedPostId("");
       setSelectedPostUrl("");
 
@@ -287,7 +287,7 @@ function Automations() {
         ? [{ delayMinutes: Number(automation.followUpDelayMinutes) || 15, message: automation.followUpMessage }]
         : [{ delayMinutes: 120, message: "" }];
     setFollowUpMessages(savedFollowUps.slice(0, 5).map((item, index) => ({
-      id: index + 1, delayMinutes: Number(item.delayMinutes) || 120, message: item.message || ""
+      id: index + 1, delayMinutes: Number(item.delayMinutes) || 120, message: item.message || "", buttons: Array.isArray(item.buttons) ? item.buttons : []
     })));
 
     setShowForm(true);
@@ -801,11 +801,20 @@ function Automations() {
                         <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>MESSAGE {index + 1}</label>
                         <textarea value={item.message} onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, message: e.target.value } : entry))} maxLength={1000} placeholder="Write your follow-up message..." style={{ width: "100%", minHeight: "88px", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
                         <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#6B7280" }}>{item.message.length}/1000 characters</p>
+                        <div style={{ marginTop: "10px", padding: "10px", border: "1px solid #E5E7EB", borderRadius: "9px", background: "#FFFFFF" }}>
+                          <strong style={{ fontSize: "12px" }}>Buttons for this follow-up (optional)</strong>
+                          {(item.buttons || []).map((button, buttonIndex) => <div key={buttonIndex} style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr auto", gap: "6px", marginTop: "8px" }}>
+                            <input value={button.title} maxLength={20} placeholder="Button label" onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: (entry.buttons || []).map((b, i) => i === buttonIndex ? { ...b, title: e.target.value } : b) } : entry))} style={{ minWidth: 0, padding: "8px", border: "1px solid #D1D5DB", borderRadius: "7px" }} />
+                            <input type="url" value={button.url} placeholder="https://..." onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: (entry.buttons || []).map((b, i) => i === buttonIndex ? { ...b, url: e.target.value } : b) } : entry))} style={{ minWidth: 0, padding: "8px", border: "1px solid #D1D5DB", borderRadius: "7px" }} />
+                            <button type="button" onClick={() => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: entry.buttons.filter((_, i) => i !== buttonIndex) } : entry))} style={{ border: 0, background: "transparent", color: "#DC2626" }}>×</button>
+                          </div>)}
+                          {(item.buttons || []).length < 3 && <button type="button" onClick={() => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: [...(entry.buttons || []), { title: "", url: "" }] } : entry))} style={{ marginTop: "8px", fontSize: "12px", color: "#7C3AED", fontWeight: 600 }}>+ Add button</button>}
+                        </div>
                       </div>
                       <button type="button" onClick={() => setFollowUpMessages((items) => items.filter((entry) => entry.id !== item.id))} aria-label={`Remove follow-up ${index + 1}`} style={{ marginTop: "24px", border: "none", background: "transparent", color: "#DC2626", cursor: "pointer", fontSize: "18px" }}>×</button>
                     </div>
                   ))}
-                  {followUpMessages.length < 5 && <button type="button" onClick={() => setFollowUpMessages((items) => [...items, { id: Math.max(0, ...items.map((item) => item.id)) + 1, delayMinutes: (Number(items[items.length - 1]?.delayMinutes) || 0) + 60, message: "" }])} style={{ marginTop: "8px", padding: "10px 14px", border: "1px solid #D1D5DB", borderRadius: "9px", background: "#fff", cursor: "pointer", fontWeight: 600 }}>+ Add follow-up</button>}
+                  {followUpMessages.length < 5 && <button type="button" onClick={() => setFollowUpMessages((items) => [...items, { id: Math.max(0, ...items.map((item) => item.id)) + 1, delayMinutes: (Number(items[items.length - 1]?.delayMinutes) || 0) + 60, message: "", buttons: [] }])} style={{ marginTop: "8px", padding: "10px 14px", border: "1px solid #D1D5DB", borderRadius: "9px", background: "#fff", cursor: "pointer", fontWeight: 600 }}>+ Add follow-up</button>}
                   <p style={{ margin: "10px 0 0", fontSize: "12px", color: "#6B7280" }}>Delays must increase and stay below 24 hours. A follow-up is skipped if the messaging window has expired.</p>
                 </>}
               </section>
