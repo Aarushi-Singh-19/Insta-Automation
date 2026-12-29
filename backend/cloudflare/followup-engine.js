@@ -45,7 +45,7 @@ export function buildFollowupSchedule({ messages, interactionAt }) {
     messages[item.sequence].delayMinutes > 0 && messages[item.sequence].delayMinutes < 1440 &&
     item.dueAt < item.windowExpiresAt);
 }
-function qualifyingPostback(event) {
+export function isQualifyingFollowupPostback(event) {
   const payload = event?.postback?.payload;
   return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
 }
@@ -77,7 +77,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       const senderId = String(event.senderId || "");
       const accountId = String(event.entryId || "");
       const isMessage = eventRow.kind === "message";
-      const isCta = eventRow.kind === "postback" && qualifyingPostback(event);
+      const isCta = eventRow.kind === "postback" && isQualifyingFollowupPostback(event);
       if (!digits(senderId) || !digits(accountId) || String(event.recipientId || "") !== accountId || (!isMessage && !isCta)) {
         await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
           { $set: { status: "ignored", outcome: "NOT_A_FOLLOWUP_INTERACTION", updatedAt: now } });
