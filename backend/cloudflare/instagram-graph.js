@@ -20,7 +20,7 @@ function messagePayload(message, buttons = []) {
       if (!button || typeof button.title !== "string" || !button.title.trim() ||
           button.title.trim().length > 20) throw new TypeError("INVALID_BUTTON");
       if (button.type === "postback") {
-        if (typeof button.payload !== "string" || !/^VERIFY:follow:comment:[0-9]+:[0-9]+$/.test(button.payload)) throw new TypeError("INVALID_POSTBACK");
+        if (typeof button.payload !== "string" || !/^(?:VERIFY:follow:comment:[0-9]+:[0-9]+|TRIGGERDM:FOLLOWUP:[0-9]+:[0-9]+)$/.test(button.payload)) throw new TypeError("INVALID_POSTBACK");
         return { type: "postback", title: button.title.trim(), payload: button.payload };
       }
       if (typeof button.url !== "string" || (button.type && button.type !== "web_url")) throw new TypeError("INVALID_BUTTON");
