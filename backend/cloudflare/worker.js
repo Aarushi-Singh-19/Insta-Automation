@@ -59,7 +59,9 @@ export default {
   async scheduled(event, env, ctx) {
     if (env?.TRIGGERDM_RUNTIME === "production") {
       if (env.ENABLE_PRODUCTION_AUTOMATION === "true") {
-        ctx.waitUntil(drainProductionAutomation({ env, MongoClient }).catch(error => {
+        ctx.waitUntil(drainProductionAutomation({ env, MongoClient,
+              runReconciliation: events.comments.length > 0,
+              postbackIds: events.comments.length === 0 ? stored.insertedPostbackIds : [] }).catch(error => {
           console.error("Production automation drain unavailable", error?.name || "Error");
         }));
       }
