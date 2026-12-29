@@ -55,3 +55,16 @@ test("does not treat unsuccessful Graph responses as delivered messages", async 
   await assert.rejects(sendInstagramDM({ accessToken: "secret", instagramBusinessId: "999", commentId: "123",
     message: "hello", fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /INSTAGRAM_DM_NOT_CONFIRMED/);
 });
+
+test("sends welcome follow-up CTA as a postback button", async () => {
+  let body;
+  await sendInstagramDM({ accessToken: "messaging-token", instagramBusinessId: "999",
+    commentId: "123", message: "Welcome", buttons: [
+      { type: "postback", title: "Send me details", payload: "TRIGGERDM:FOLLOWUP:999:123" }
+    ], fetchImpl: async (_url, init) => {
+      body = JSON.parse(init.body); return { ok: true, json: async () => ({ message_id: "welcome-1" }) };
+    } });
+  assert.deepEqual(body.message.attachment.payload.buttons[0], {
+    type: "postback", title: "Send me details", payload: "TRIGGERDM:FOLLOWUP:999:123"
+  });
+});
