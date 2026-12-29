@@ -125,7 +125,7 @@ export default {
               entry.changes.filter(change => change?.field === "comments").length : 0), 0);
           console.info("Production Instagram webhook intake", {
             commentChanges, comments: events.comments.length, postbacks: events.postbacks.length,
-            inserted: stored.inserted, needsReview: stored.needsReview,
+            messages: events.messages.length, inserted: stored.inserted, needsReview: stored.needsReview,
           });
           if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0) &&
               env.ENABLE_PRODUCTION_AUTOMATION === "true" && ctx?.waitUntil) {
