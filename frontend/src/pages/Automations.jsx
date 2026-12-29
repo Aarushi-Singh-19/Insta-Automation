@@ -31,6 +31,8 @@ function Automations() {
 
   const [followGate, setFollowGate] = useState(false);
   const [followGateMessage, setFollowGateMessage] = useState("Please follow our profile to unlock your DM! 💖");
+  const [welcomeMessageEnabled, setWelcomeMessageEnabled] = useState(false);
+  const [welcomeMessage, setWelcomeMessage] = useState("Hey!\n\nThanks for your interest. Happy to send this across 😊\n\nClick below and I’ll share the link in a sec ✨");
   const [followUpEnabled, setFollowUpEnabled] = useState(false);
   const [welcomeCtaText, setWelcomeCtaText] = useState("Send me the details");
   const [followUpMessages, setFollowUpMessages] = useState([{ id: 1, delayMinutes: 120, message: "", buttons: [] }]);
@@ -147,6 +149,8 @@ function Automations() {
         commentReplyMessage: normalizedCommentReplies[0] || "",
         followGate,
         followGateMessage,
+        welcomeMessageEnabled: welcomeMessageEnabled || followUpEnabled,
+        welcomeMessage,
         followUpEnabled,
         welcomeCtaText,
         followUpMessages: normalizedFollowUps,
@@ -199,6 +203,8 @@ function Automations() {
       setCommentReplyMessages(DEFAULT_COMMENT_REPLIES);
       setFollowGate(false);
       setFollowGateMessage("Please follow our profile to unlock your DM! 💖");
+      setWelcomeMessageEnabled(false);
+      setWelcomeMessage("Hey!\n\nThanks for your interest. Happy to send this across 😊\n\nClick below and I’ll share the link in a sec ✨");
       setFollowUpEnabled(false);
       setWelcomeCtaText("Send me the details");
       setFollowUpMessages([{ id: 1, delayMinutes: 120, message: "", buttons: [] }]);
@@ -279,6 +285,8 @@ function Automations() {
 
     setFollowGate(automation.followGate);
     setFollowGateMessage(automation.followGateMessage || "Please follow our profile to unlock your DM! 💖");
+    setWelcomeMessageEnabled(automation.welcomeMessageEnabled === true || automation.followUpEnabled === true);
+    setWelcomeMessage(automation.welcomeMessage || "Hey!\n\nThanks for your interest. Happy to send this across 😊\n\nClick below and I’ll share the link in a sec ✨");
     setFollowUpEnabled(automation.followUpEnabled === true);
     setWelcomeCtaText(automation.welcomeCtaText || "Send me the details");
     const savedFollowUps = Array.isArray(automation.followUpMessages) && automation.followUpMessages.length
