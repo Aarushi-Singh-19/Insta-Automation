@@ -78,7 +78,9 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
         : (asText(input.followUpMessage, 1000)
           ? [{ delayMinutes: Number(input.followUpDelayMinutes) || 15, message: asText(input.followUpMessage, 1000) }]
           : []);
-      if (followUpEnabled && (!followUpMessages.length ||
+      if (followUpEnabled && dmButtons.length > 2) return { status: 400, body: { message: "Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons." } };
+      if (followUpEnabled && dmButtons.length > 2) return { status: 400, body: { success: false, message: "Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons." } };
+    if (followUpEnabled && (!followUpMessages.length ||
           followUpMessages.length !== (Array.isArray(input.followUpMessages) ? input.followUpMessages.length : 1) ||
           followUpMessages.some((item, index) => !Number.isInteger(item.delayMinutes) ||
             item.delayMinutes < 1 || item.delayMinutes > 1439 ||
@@ -157,6 +159,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
     const mediaUrl = asText(input.instagramMediaUrl, 2048);
     const followGateMessage = asText(input.followGateMessage, 640) || "Please follow our profile to unlock your DM!";
     const followUpEnabled = input.followUpEnabled === true;
+    const welcomeCtaText = asText(input.welcomeCtaText, 20) || "Send me the details";
     const followUpMessages = Array.isArray(input.followUpMessages)
       ? input.followUpMessages.slice(0, 5).map(item => ({
         delayMinutes: Number(item?.delayMinutes),
@@ -200,7 +203,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       _id: automationId, user: userId, triggerType, instagramMediaId: mediaId,
       instagramMediaUrl: mediaUrl, commentTriggerType, keywords, dmMessage, dmButtons,
       commentReplyEnabled, commentReplyMessage, commentReplyMessages, followGate, followGateMessage,
-      followUpEnabled, followUpDelayMinutes, followUpMessage, followUpMessages,
+      followUpEnabled, welcomeCtaText, followUpDelayMinutes, followUpMessage, followUpMessages,
       matchType: "any", status: "active", createdAt: now, updatedAt: now
     };
     const rule = {
