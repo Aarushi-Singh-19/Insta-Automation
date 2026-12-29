@@ -64,7 +64,7 @@ test("production maps two owners and deduplicates a comment replay through an ac
   assert.equal(result.inserted, 2);
   assert.equal(result.needsReview, 1);
   assert.ok([...rows.values()].some(row => row.kind === "postback" && row.accountId === "123"));
-  assert.ok([...rows.values()].some(row => row.outcome === "MISMATCHED_POSTBACK_RECIPIENT"));
+  assert.ok([...rows.values()].some(row => row.outcome === "MISMATCHED_EVENT_RECIPIENT"));
 
   accounts[1].webhookEntryId = "999";
   await persist([{ ...comment, entryId: "999", eventId: "13" }]);
