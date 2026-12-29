@@ -192,19 +192,21 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const item = claimed?.value ?? claimed;
       if (!item?._id) break;
       summary.inspected++;
+      const interactionRow = await db.collection(prefix + "_webhook_inbox").findOne(
+        { _id: item.interactionInboxId }, { projection: { receivedAt: 1 } });
       const cutoff = productionCutoff(env);
-      if (cutoff) {
-        if (!interactionRow?.receivedAt || interactionRow.receivedAt < cutoff) {
-          await followups.updateOne({ _id: item._id, status: "sending" },
-            { $set: { status: "blocked", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
-          summary.blocked++; continue;
-        }
+      if (cutoff && (!interactionRow?.receivedAt || interactionRow.receivedAt < cutoff)) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "blocked", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
+        summary.blocked++; continue;
       }
-      const interactionRow = await db.collection(prefix + "_webhook_inbox").findOne({ _id: item.interactionInboxId }, { projection: { receivedAt: 1 } });
       const newerInteraction = await db.collection(prefix + "_webhook_inbox").findOne({
-        $or: [{ kind: "message" }, { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/ }], "event.entryId": item.accountId,
-        "event.senderId": item.recipientId, receivedAt: { $gt: (interactionRow?.receivedAt || item.createdAt) },
-        $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }]
+        $and: [
+          { $or: [{ kind: "message" }, { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/ }] },
+          { $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }] }
+        ],
+        "event.entryId": item.accountId, "event.senderId": item.recipientId,
+        receivedAt: { $gt: interactionRow?.receivedAt || item.createdAt }
       }, { projection: { _id: 1 } });
       if (newerInteraction) {
         await followups.updateOne({ _id: item._id, status: "sending" },
