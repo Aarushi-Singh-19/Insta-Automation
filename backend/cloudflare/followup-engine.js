@@ -134,6 +134,24 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         summary.ignored++; continue;
       }
       const interactedAt = interactionDate(event, eventRow.receivedAt);
+      const conversationState = db.collection(prefix + "_followup_conversations");
+      let state;
+      try {
+        const claimedState = await conversationState.findOneAndUpdate({
+          _id: String(source._id),
+          $or: [{ lastInteractionAt: { $lt: interactedAt } }, { lastInteractionAt: { $exists: false } }]
+        }, { $set: { lastInteractionAt: interactedAt, lastInteractionInboxId: String(eventRow._id),
+          updatedAt: now } }, { upsert: true, returnDocument: "after" });
+        state = claimedState?.value ?? claimedState;
+      } catch (error) {
+        if (error?.code !== 11000) throw error;
+        state = await conversationState.findOne({ _id: String(source._id) });
+      }
+      if (state?.lastInteractionInboxId !== String(eventRow._id)) {
+        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+          { $set: { status: "ignored", outcome: "SUPERSEDED_BY_NEWER_INTERACTION", updatedAt: now } });
+        summary.ignored++; continue;
+      }
       const expiresAt = new Date(interactedAt.getTime() + 24 * 3600000);
       const safeSequence = buildFollowupSchedule({ messages: sequence, interactionAt: interactedAt });
       if (!safeSequence.length) {
@@ -157,6 +175,13 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           status: "pending", createdAt: now
         } }, { upsert: true });
         scheduled += result.upsertedCount || 0;
+      }
+      const latestState = await conversationState.findOne({ _id: String(source._id) });
+      if (latestState?.lastInteractionInboxId !== String(eventRow._id)) {
+        const cancelled = await followups.updateMany({
+          conversationId: String(source._id), interactionInboxId: String(eventRow._id), status: "pending"
+        }, { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", cancelledAt: now } });
+        summary.cancelled += cancelled.modifiedCount || 0;
       }
       await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
         { $set: { status: "processed", outcome: "FOLLOWUPS_SCHEDULED", scheduledCount: scheduled, updatedAt: now } });
@@ -198,6 +223,14 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       if (cutoff && (!interactionRow?.receivedAt || interactionRow.receivedAt < cutoff)) {
         await followups.updateOne({ _id: item._id, status: "sending" },
           { $set: { status: "blocked", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
+        summary.blocked++; continue;
+      }
+      const latestState = await db.collection(prefix + "_followup_conversations").findOne({
+        _id: item.conversationId
+      });
+      if (latestState?.lastInteractionInboxId !== item.interactionInboxId) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", updatedAt: now } });
         summary.blocked++; continue;
       }
       const newerInteraction = await db.collection(prefix + "_webhook_inbox").findOne({
