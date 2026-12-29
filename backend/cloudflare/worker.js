@@ -59,9 +59,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (env?.TRIGGERDM_RUNTIME === "production") {
       if (env.ENABLE_PRODUCTION_AUTOMATION === "true") {
-        ctx.waitUntil(drainProductionAutomation({ env, MongoClient,
-              runReconciliation: events.comments.length > 0,
-              postbackIds: events.comments.length === 0 ? stored.insertedPostbackIds : [] }).catch(error => {
+        ctx.waitUntil(drainProductionAutomation({ env, MongoClient }).catch(error => {
           console.error("Production automation drain unavailable", error?.name || "Error");
         }));
       }
@@ -131,7 +129,9 @@ export default {
           });
           if (stored.inserted > 0 && (events.comments.length > 0 || events.postbacks.length > 0 || events.messages.length > 0) &&
               env.ENABLE_PRODUCTION_AUTOMATION === "true" && ctx?.waitUntil) {
-            ctx.waitUntil(drainProductionAutomation({ env, MongoClient }).catch(error => {
+            ctx.waitUntil(drainProductionAutomation({ env, MongoClient,
+              runReconciliation: events.comments.length > 0,
+              postbackIds: events.comments.length === 0 ? stored.insertedPostbackIds : [] }).catch(error => {
               console.error("Production automation drain unavailable", error?.name || "Error");
             }));
           }
