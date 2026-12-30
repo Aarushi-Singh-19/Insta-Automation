@@ -1,6 +1,9 @@
 // Converts a resolved TriggerDM campaign/rule into a side-effect-free action
 // specification. No Graph requests, database writes, or quota consumption.
 const text = value => typeof value === "string" ? value.trim() : "";
+export function isWelcomeMessageEnabled(settings) {
+  return settings?.welcomeMessageEnabled === true || settings?.followUpEnabled === true;
+}
 export function buildCommentActionSpec({ comment, campaign, rule }) {
   if (!comment || !campaign || !rule || !/^\d+$/.test(String(comment.eventId || "")) ||
       !/^\d+$/.test(String(comment.entryId || "")) ||
@@ -20,8 +23,7 @@ export function buildCommentActionSpec({ comment, campaign, rule }) {
     ? comment.replyIndex % Math.max(replies.length, 1)
     : fallbackIndex;
   const reply = replyEnabled ? replies[replyIndex] || null : null;
-  const welcomeEnabled = dmEnabled &&
-    (settings.welcomeMessageEnabled === true || settings.followUpEnabled === true);
+  const welcomeEnabled = dmEnabled && isWelcomeMessageEnabled(settings);
   const welcomeText = text(settings.welcomeMessage);
   const dmMessage = dmEnabled
     ? (welcomeEnabled ? welcomeText : text(settings.dmMessage))

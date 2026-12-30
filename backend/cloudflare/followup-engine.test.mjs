@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback, followGateAllowsFollowup, deliverDueFollowups } from "./followup-engine.js";
+import { isWelcomeMessageEnabled } from "./comment-action-spec.js";
 
 const start = new Date("2026-12-29T10:00:00.000Z");
 
@@ -66,4 +67,10 @@ test("Follow Gate permits follow-ups only after the original welcome DM is compl
   assert.equal(followGateAllowsFollowup({ gate, outboxStatus: "executing" }), false);
   assert.equal(followGateAllowsFollowup({ gate, outboxStatus: "completed" }), true);
   assert.equal(followGateAllowsFollowup({ gate: { gateType: "NONE", status: "disabled" }, outboxStatus: "completed" }), true);
+});
+
+test("keeps follow-up campaigns compatible with older saved welcome settings", () => {
+  assert.equal(isWelcomeMessageEnabled({ followUpEnabled: true }), true);
+  assert.equal(isWelcomeMessageEnabled({ welcomeMessageEnabled: true }), true);
+  assert.equal(isWelcomeMessageEnabled({ followUpEnabled: false, welcomeMessageEnabled: false }), false);
 });

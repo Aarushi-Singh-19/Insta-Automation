@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { automationRuntime } from "./automation-runtime.js";
 import { sendInstagramDM } from "./instagram-graph.js";
+import { isWelcomeMessageEnabled } from "./comment-action-spec.js";
 
 const oid = value => /^[a-f0-9]{24}$/i.test(String(value || "")) ? new ObjectId(String(value)) : null;
 const digits = value => /^\d+$/.test(String(value ?? ""));
@@ -124,7 +125,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       const sequence = campaign?.settings?.followUpMessages;
       const followupsEnabled = campaign?.settings?.followUpEnabled === true &&
         Array.isArray(sequence) && sequence.length > 0;
-      const welcomeCtaEnabled = isCta && campaign?.settings?.welcomeMessageEnabled === true &&
+      const welcomeCtaEnabled = isCta && isWelcomeMessageEnabled(campaign?.settings) &&
         typeof campaign?.settings?.dmMessage === "string" && campaign.settings.dmMessage.trim();
       if (!campaign || (!followupsEnabled && !welcomeCtaEnabled)) {
         await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
@@ -204,7 +205,8 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       const latestState = await conversationState.findOne({ _id: String(source._id) });
       if (latestState?.lastInteractionInboxId !== String(eventRow._id)) {
         const cancelled = await followups.updateMany({
-          conversationId: String(source._id), interactionInboxId: String(eventRow._id), status: "pending"
+          conversationId: String(source._id), interactionInboxId: String(eventRow._id),
+          status: "pending", kind: { $ne: "welcome_cta" }
         }, { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", cancelledAt: now } });
         summary.cancelled += cancelled.modifiedCount || 0;
       }
@@ -291,7 +293,7 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const configuredButtons = isWelcomeCta
         ? (campaign?.settings?.dmButtons || []) : (configuredFollowup?.buttons || []);
       if (!campaign || (isWelcomeCta
-            ? campaign.settings?.welcomeMessageEnabled !== true
+            ? !isWelcomeMessageEnabled(campaign.settings)
             : campaign.settings?.followUpEnabled !== true || !configuredFollowup) ||
           configuredMessage !== item.message ||
           JSON.stringify(configuredButtons) !== JSON.stringify(item.buttons || []) ||
