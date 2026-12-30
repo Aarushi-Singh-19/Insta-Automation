@@ -284,9 +284,13 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const account = await db.collection("instagramaccounts").findOne({ instagramBusinessId: item.accountId,
         userId: item.userId, status: "active" });
       const user = await db.collection("users").findOne({ _id: item.userId });
+      // Older and native campaigns may not carry automationId. The active
+      // campaign, owner, Instagram account and subscription checks below are
+      // the authoritative send guards; only validate the linked automation
+      // when the campaign actually references one.
       const automation = campaign?.automationId
         ? await db.collection("automations").findOne({ _id: campaign.automationId, user: item.userId, status: "active" })
-        : null;
+        : undefined;
       const isWelcomeCta = item.kind === "welcome_cta";
       const configuredFollowup = isWelcomeCta ? null : campaign?.settings?.followUpMessages?.[item.sequence];
       const configuredMessage = isWelcomeCta ? campaign?.settings?.dmMessage : configuredFollowup?.message;
@@ -298,7 +302,7 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
           configuredMessage !== item.message ||
           JSON.stringify(configuredButtons) !== JSON.stringify(item.buttons || []) ||
           !account || !user ||
-          !automation || !digits(item.recipientId) || (production
+          (campaign.automationId && !automation) || !digits(item.recipientId) || (production
             ? !account.pageAccessToken && !account.accessToken
             : String(account.instagramBusinessId) !== String(env.STAGING_SEND_INSTAGRAM_BUSINESS_ID))) {
         await followups.updateOne({ _id: item._id, status: "sending" },
