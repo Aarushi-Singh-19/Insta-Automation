@@ -100,6 +100,7 @@ test("production welcome CTA delivery does not require the timed-followup featur
   assert.equal(dueFilter.status, "pending");
 });
 
+// Regression: CTA clicks remain durable across the original outbox completion race.
 test("does not discard a welcome CTA clicked while the original comment automation is finalizing", () => {
   assert.equal(isRetryableWelcomeCtaOutboxStatus("executing"), true);
   assert.equal(isRetryableWelcomeCtaOutboxStatus("awaiting_authorization"), true);
