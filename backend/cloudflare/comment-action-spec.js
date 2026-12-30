@@ -20,13 +20,19 @@ export function buildCommentActionSpec({ comment, campaign, rule }) {
     ? comment.replyIndex % Math.max(replies.length, 1)
     : fallbackIndex;
   const reply = replyEnabled ? replies[replyIndex] || null : null;
-  const dmMessage = dmEnabled ? text(settings.dmMessage) : "";
+  const welcomeEnabled = dmEnabled &&
+    (settings.welcomeMessageEnabled === true || settings.followUpEnabled === true);
+  const welcomeText = text(settings.welcomeMessage);
+  const dmMessage = dmEnabled
+    ? (welcomeEnabled ? welcomeText : text(settings.dmMessage))
+    : "";
   const buttons = Array.isArray(settings.dmButtons) ? [...settings.dmButtons] : [];
-  if (settings.followUpEnabled === true) {
+  if (welcomeEnabled) {
     const ctaText = text(settings.welcomeCtaText) || "Send me the details";
     buttons.push({ type: "postback", title: ctaText.slice(0, 20),
       payload: "TRIGGERDM:FOLLOWUP:" + String(comment.entryId) + ":" + String(comment.eventId) });
   }
+  if (welcomeEnabled && !welcomeText) return { ready: false, reason: "WELCOME_MESSAGE_MISSING" };
   const followGate = campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled";
   if (followGate && dmEnabled && !dmMessage) return { ready: false, reason: "FOLLOW_GATE_DM_MISSING" };
   if (dmEnabled && !dmMessage && !reply) return { ready: false, reason: "NO_CONFIGURED_MESSAGE" };
