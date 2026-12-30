@@ -118,11 +118,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       }
       const campaign = await db.collection("campaigns").findOne({ _id: campaignId, status: "active" });
       const sequence = campaign?.settings?.followUpMessages;
-      const followupsEnabled = campaign?.settings?.followUpEnabled === true &&
-        Array.isArray(sequence) && sequence.length > 0;
-      const welcomeCtaEnabled = isCta && campaign?.settings?.welcomeMessageEnabled === true &&
-        typeof campaign?.settings?.dmMessage === "string" && campaign.settings.dmMessage.trim();
-      if (!campaign || (!followupsEnabled && !welcomeCtaEnabled)) {
+      if (campaign?.settings?.followUpEnabled !== true || !Array.isArray(sequence) || !sequence.length) {
         await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
           { $set: { outcome: "FOLLOWUPS_DISABLED", updatedAt: now } });
         summary.ignored++; continue;
@@ -162,33 +158,17 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           { $set: { status: "ignored", outcome: "SUPERSEDED_BY_NEWER_INTERACTION", updatedAt: now } });
         summary.ignored++; continue;
       }
-      const safeSequence = followupsEnabled
-        ? buildFollowupSchedule({ messages: sequence, interactionAt: interactedAt })
-        : [];
-      if (followupsEnabled && !safeSequence.length && !welcomeCtaEnabled) {
+      const safeSequence = buildFollowupSchedule({ messages: sequence, interactionAt: interactedAt });
+      if (!safeSequence.length) {
         await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
           { $set: { outcome: "NO_VALID_FOLLOWUPS", updatedAt: now } });
         summary.ignored++; continue;
       }
       const followups = db.collection(prefix + "_followups");
-      const prior = await followups.updateMany({ conversationId: String(source._id),
-        status: "pending", kind: { $ne: "welcome_cta" } },
+      const prior = await followups.updateMany({ conversationId: String(source._id), status: "pending" },
         { $set: { status: "cancelled", cancelledAt: now, cancelReason: "NEW_QUALIFYING_INTERACTION" } });
       summary.cancelled += prior.modifiedCount || 0;
       let scheduled = 0;
-      if (welcomeCtaEnabled) {
-        const welcomeId = "welcome-cta:" + String(source._id);
-        const result = await followups.updateOne({ _id: welcomeId }, { $setOnInsert: {
-          _id: welcomeId, kind: "welcome_cta", conversationId: String(source._id),
-          sourceInboxId: String(source._id), interactionInboxId: String(eventRow._id),
-          campaignId: campaign._id, userId: campaign.userId, accountId, recipientId: senderId,
-          sequence: -1, message: campaign.settings.dmMessage,
-          buttons: Array.isArray(campaign.settings.dmButtons) ? campaign.settings.dmButtons : [],
-          dueAt: now, windowExpiresAt: new Date(interactedAt.getTime() + 24 * 3600000),
-          status: "pending", createdAt: now
-        } }, { upsert: true });
-        scheduled += result.upsertedCount || 0;
-      }
       for (const item of safeSequence) {
         const index = item.sequence, dueAt = item.dueAt;
         const id = "followup:" + String(source._id) + ":" + String(eventRow._id) + ":" + index;
@@ -250,22 +230,22 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
           { $set: { status: "blocked", outcome: "BEFORE_PRODUCTION_SEND_CUTOFF", updatedAt: now } });
         summary.blocked++; continue;
       }
-      const latestState = item.kind === "welcome_cta" ? null :
-        await db.collection(prefix + "_followup_conversations").findOne({ _id: item.conversationId });
-      if (item.kind !== "welcome_cta" && latestState?.lastInteractionInboxId !== item.interactionInboxId) {
+      const latestState = await db.collection(prefix + "_followup_conversations").findOne({
+        _id: item.conversationId
+      });
+      if (latestState?.lastInteractionInboxId !== item.interactionInboxId) {
         await followups.updateOne({ _id: item._id, status: "sending" },
           { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", updatedAt: now } });
         summary.blocked++; continue;
       }
-      const newerInteraction = item.kind === "welcome_cta" ? null :
-        await db.collection(prefix + "_webhook_inbox").findOne({
-          $and: [
-            { $or: [{ kind: "message" }, { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/ }] },
-            { $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }] }
-          ],
-          "event.entryId": item.accountId, "event.senderId": item.recipientId,
-          receivedAt: { $gt: interactionRow?.receivedAt || item.createdAt }
-        }, { projection: { _id: 1 } });
+      const newerInteraction = await db.collection(prefix + "_webhook_inbox").findOne({
+        $and: [
+          { $or: [{ kind: "message" }, { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/ }] },
+          { $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }] }
+        ],
+        "event.entryId": item.accountId, "event.senderId": item.recipientId,
+        receivedAt: { $gt: interactionRow?.receivedAt || item.createdAt }
+      }, { projection: { _id: 1 } });
       if (newerInteraction) {
         await followups.updateOne({ _id: item._id, status: "sending" },
           { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", updatedAt: now } });
@@ -283,16 +263,10 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const automation = campaign?.automationId
         ? await db.collection("automations").findOne({ _id: campaign.automationId, user: item.userId, status: "active" })
         : null;
-      const isWelcomeCta = item.kind === "welcome_cta";
-      const configuredFollowup = isWelcomeCta ? null : campaign?.settings?.followUpMessages?.[item.sequence];
-      const configuredMessage = isWelcomeCta ? campaign?.settings?.dmMessage : configuredFollowup?.message;
-      const configuredButtons = isWelcomeCta
-        ? (campaign?.settings?.dmButtons || []) : (configuredFollowup?.buttons || []);
-      if (!campaign || (isWelcomeCta
-            ? campaign.settings?.welcomeMessageEnabled !== true
-            : campaign.settings?.followUpEnabled !== true || !configuredFollowup) ||
-          configuredMessage !== item.message ||
-          JSON.stringify(configuredButtons) !== JSON.stringify(item.buttons || []) ||
+      const configuredFollowup = campaign?.settings?.followUpMessages?.[item.sequence];
+      if (!campaign || campaign.settings?.followUpEnabled !== true || !configuredFollowup ||
+          configuredFollowup.message !== item.message ||
+          JSON.stringify(configuredFollowup.buttons || []) !== JSON.stringify(item.buttons || []) ||
           !account || !user ||
           !automation || !digits(item.recipientId) || (production
             ? !account.pageAccessToken && !account.accessToken

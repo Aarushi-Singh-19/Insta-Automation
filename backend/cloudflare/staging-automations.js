@@ -94,7 +94,7 @@ export async function stagingAutomations({ env, MongoClient, authenticatedUserId
       const dmButtons = Array.isArray(input.dmButtons) ? input.dmButtons.slice(0, 3).map(b => ({
         title: asText(b?.title, 20), url: asText(b?.url, 2048)
       })) : [];
-      if (followUpEnabled && dmButtons.length > 2) return { status: 400, body: { message: "Follow-ups reserve one of Instagram’s three DM buttons for the reply CTA. Use at most two custom URL buttons." } };
+      if (welcomeMessageEnabled && dmButtons.length > 2) return { status: 400, body: { message: "The welcome reply CTA reserves one of Instagram’s three DM buttons. Use at most two custom URL buttons." } };
       if (!["any-post", "specific-post", "next-post"].includes(triggerType) ||
           !["keyword", "any_comment"].includes(commentTriggerType) || !dmMessage ||
           (triggerType === "specific-post" && !/^\d{5,40}$/.test(mediaId)) ||
