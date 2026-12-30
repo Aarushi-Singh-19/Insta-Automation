@@ -34,6 +34,13 @@ export async function drainStagingInbox({ env, MongoClient, plan = planPendingIn
       ? await execute({ env, MongoClient, fetchImpl, limit: 5, receivedNotBefore: new Date(cutoff) })
       : (() => { throw new Error("STAGING_EXCLUSIVE_SEND_OWNERSHIP_REQUIRED"); })())
     : { skipped: "disabled" };
+  // A recipient can tap the welcome CTA immediately after Meta displays it,
+  // before the original comment executor has committed its completed state.
+  // Revisit deferred CTA events after execution so the click is not stranded.
+  const postExecutionFollowupScheduling = await scheduleFollowups({ env, MongoClient, limit: 20 });
+  const postExecutionFollowupDelivery = await deliverFollowups({ env, MongoClient, fetchImpl, limit: 5 });
   return { planned: planned.processed, prepared: prepared.prepared, reconciliation, postbacks,
-    followupScheduling, followupDelivery, execution, instagramMessagesSent: execution.skipped === "disabled" ? false : "requires-provider-verification" };
+    followupScheduling, followupDelivery, postExecutionFollowupScheduling,
+    postExecutionFollowupDelivery, execution,
+    instagramMessagesSent: execution.skipped === "disabled" ? false : "requires-provider-verification" };
 }
