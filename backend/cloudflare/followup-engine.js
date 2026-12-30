@@ -56,6 +56,10 @@ export function isQualifyingFollowupPostback(event) {
   const payload = event?.postback?.payload;
   return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
 }
+export function followGateAllowsFollowup({ gate, outboxStatus }) {
+  return !(gate?.gateType === "FOLLOW" && gate?.status === "enabled") ||
+    outboxStatus === "completed";
+}
 
 // Process only inbound messages and the dedicated welcome CTA. Follow Gate
 // postbacks have a different payload and are never treated as CTA interactions.
@@ -127,16 +131,12 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           { $set: { outcome: "FOLLOWUPS_DISABLED", updatedAt: now } });
         summary.ignored++; continue;
       }
-      if (campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled") {
-        const gate = await db.collection(prefix + "_follow_gate_sessions").findOne({
-          _id: "follow:" + String(source._id), status: "VERIFIED", recipientId: senderId
-        });
-        if (!gate) {
-          // Preserve the qualifying interaction until Follow Gate verification completes.
-          await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
-            { $set: { status: "waiting_follow", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
-          summary.ignored++; continue;
-        }
+      if (!followGateAllowsFollowup({ gate: campaign.gate, outboxStatus: outbox.status })) {
+        // The original welcome DM has not been delivered yet. Keep the event
+        // pending until the Follow Gate path completes and marks its outbox done.
+        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+          { $set: { status: "waiting_follow", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
+        summary.ignored++; continue;
       }
       if (productionCutoff(env) && (!eventRow.receivedAt || eventRow.receivedAt < productionCutoff(env))) {
         await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
@@ -283,6 +283,8 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const automation = campaign?.automationId
         ? await db.collection("automations").findOne({ _id: campaign.automationId, user: item.userId, status: "active" })
         : null;
+      const sourceOutbox = await db.collection(prefix + "_action_outbox").findOne(
+        { _id: item.sourceInboxId }, { projection: { status: 1 } });
       const isWelcomeCta = item.kind === "welcome_cta";
       const configuredFollowup = isWelcomeCta ? null : campaign?.settings?.followUpMessages?.[item.sequence];
       const configuredMessage = isWelcomeCta ? campaign?.settings?.dmMessage : configuredFollowup?.message;
@@ -301,15 +303,10 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
           { $set: { status: "blocked", outcome: "CURRENT_AUTOMATION_CONTEXT_UNAVAILABLE", updatedAt: now } });
         summary.blocked++; continue;
       }
-      if (campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled") {
-        const gate = await db.collection(prefix + "_follow_gate_sessions").findOne({
-          _id: "follow:" + item.sourceInboxId, status: "VERIFIED", recipientId: item.recipientId
-        });
-        if (!gate) {
-          await followups.updateOne({ _id: item._id, status: "sending" },
-            { $set: { status: "blocked", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
-          summary.blocked++; continue;
-        }
+      if (!followGateAllowsFollowup({ gate: campaign.gate, outboxStatus: sourceOutbox?.status })) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "blocked", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
+        summary.blocked++; continue;
       }
       const period = usagePeriod(user, now);
       if (!period) {
