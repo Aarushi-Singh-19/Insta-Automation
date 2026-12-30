@@ -2,7 +2,7 @@
 // specification. No Graph requests, database writes, or quota consumption.
 const text = value => typeof value === "string" ? value.trim() : "";
 export function isWelcomeMessageEnabled(settings) {
-  return settings?.welcomeMessageEnabled === true || settings?.followUpEnabled === true;
+  return settings?.welcomeMessageEnabled === true;
 }
 export function buildCommentActionSpec({ comment, campaign, rule }) {
   if (!comment || !campaign || !rule || !/^\d+$/.test(String(comment.eventId || "")) ||
@@ -28,7 +28,7 @@ export function buildCommentActionSpec({ comment, campaign, rule }) {
   const dmMessage = dmEnabled
     ? (welcomeEnabled ? welcomeText : text(settings.dmMessage))
     : "";
-  const buttons = Array.isArray(settings.dmButtons) ? [...settings.dmButtons] : [];
+  const buttons = welcomeEnabled ? [] : (Array.isArray(settings.dmButtons) ? [...settings.dmButtons] : []);
   if (welcomeEnabled) {
     const ctaText = text(settings.welcomeCtaText) || "Send me the details";
     buttons.push({ type: "postback", title: ctaText.slice(0, 20),
