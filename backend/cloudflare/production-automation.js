@@ -37,16 +37,7 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
         }));
       }
     }
-    // A webhook batch may contain a Follow Gate postback and a welcome CTA.
-    // After targeted follow verification, also consume qualifying CTA/message
-    // interactions and deliver any due welcome DM without waiting for cron.
-    const followupScheduling = await measureStage("targeted_followup_scheduling", () =>
-      scheduleQualifyingFollowups({ env, MongoClient, limit: 20 }));
-    const followupDelivery = env.ENABLE_PRODUCTION_FOLLOWUP_SEND === "true"
-      ? await measureStage("targeted_followup_delivery", () =>
-        deliverDueFollowups({ env, MongoClient, fetchImpl, limit: 5 }))
-      : { skipped: "disabled" };
-    return { targetedPostbacks: postbackIds.length, followupScheduling, followupDelivery };
+    return { targetedPostbacks: postbackIds.length };
   }
   const reconciliation = runReconciliation
     ? await measureStage("reconciliation", () => reconcileStagingStates({ env, MongoClient }))
