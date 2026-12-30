@@ -44,7 +44,7 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
     : { skipped: "scheduled_only" };
   const followupScheduling = await measureStage("followup_scheduling", () =>
     scheduleQualifyingFollowups({ env, MongoClient, limit: 20 }));
-  const followupDelivery = env.ENABLE_PRODUCTION_FOLLOWUP_SEND === "true"
+  const followupDelivery = env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true"
     ? await measureStage("followup_delivery", () => deliverDueFollowups({ env, MongoClient, fetchImpl, limit: 5 }))
     : { skipped: "disabled" };
   const planned = await measureStage("comment_planning", () => planProductionInbox({ env, MongoClient, claimNextPost: true }));
