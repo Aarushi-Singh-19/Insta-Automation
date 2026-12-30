@@ -45,14 +45,31 @@ test("uses the planner-assigned round-robin slot for each commenter", () => {
   assert.equal(resultFor(3).spec.reply.message, "reply one");
 });
 
-test("adds a distinct welcome reply CTA when follow-ups are enabled", () => {
+test("sends the configured welcome message with a distinct CTA when follow-ups are enabled", () => {
   const result = build({ campaign: { ...campaign, settings: {
-    ...campaign.settings, followUpEnabled: true, welcomeCtaText: "Send details"
+    ...campaign.settings, followUpEnabled: true, welcomeMessageEnabled: true,
+    welcomeMessage: "Welcome — tap below for the details.", welcomeCtaText: "Send details"
   } } });
   assert.equal(result.ready, true);
+  assert.equal(result.spec.dm.message, "Welcome — tap below for the details.");
   assert.deepEqual(result.spec.dm.buttons.at(-1), {
     type: "postback", title: "Send details", payload: "TRIGGERDM:FOLLOWUP:999:123"
   });
+  assert.notEqual(result.spec.dm.message, campaign.settings.dmMessage);
+});
+
+test("keeps the main DM unchanged when welcome messaging is disabled", () => {
+  const result = build();
+  assert.equal(result.spec.dm.message, "Thanks!");
+  assert.deepEqual(result.spec.dm.buttons, []);
+});
+
+test("fails closed when an enabled welcome message is blank", () => {
+  const result = build({ campaign: { ...campaign, settings: {
+    ...campaign.settings, welcomeMessageEnabled: true, welcomeMessage: " "
+  } } });
+  assert.equal(result.ready, false);
+  assert.equal(result.reason, "WELCOME_MESSAGE_MISSING");
 });
 test("reserves a button slot for the welcome CTA", () => {
   const result = build({ campaign: { ...campaign, settings: {
