@@ -73,7 +73,8 @@ test("fails closed when an enabled welcome message is blank", () => {
 });
 test("reserves a button slot for the welcome CTA", () => {
   const result = build({ campaign: { ...campaign, settings: {
-    ...campaign.settings, followUpEnabled: true,
+    ...campaign.settings, followUpEnabled: true, welcomeMessageEnabled: true,
+    welcomeMessage: "Welcome first",
     dmButtons: [
       { title: "First", url: "https://example.com/1" },
       { title: "Second", url: "https://example.com/2" },
