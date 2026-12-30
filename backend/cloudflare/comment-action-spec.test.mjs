@@ -45,14 +45,14 @@ test("uses the planner-assigned round-robin slot for each commenter", () => {
   assert.equal(resultFor(3).spec.reply.message, "reply one");
 });
 
-test("sends the configured welcome message with a distinct CTA when follow-ups are enabled", () => {
+test("sends only the welcome CTA first, then leaves configured main-DM buttons for the CTA response", () => {
   const result = build({ campaign: { ...campaign, settings: {
     ...campaign.settings, followUpEnabled: true, welcomeMessageEnabled: true,
-    welcomeMessage: "Welcome — tap below for the details.", welcomeCtaText: "Send details"
+    welcomeMessage: "Welcome — tap below for the details.", welcomeCtaText: "Send details",\n    dmButtons: [{ title: "click", url: "https://example.com/details" }]
   } } });
   assert.equal(result.ready, true);
   assert.equal(result.spec.dm.message, "Welcome — tap below for the details.");
-  assert.deepEqual(result.spec.dm.buttons.at(-1), {
+  assert.deepEqual(result.spec.dm.buttons, [{
     type: "postback", title: "Send details", payload: "TRIGGERDM:FOLLOWUP:999:123"
   });
   assert.notEqual(result.spec.dm.message, campaign.settings.dmMessage);
@@ -92,3 +92,4 @@ test("rejects welcome button-template messages over Instagram's 640-character li
   assert.equal(result.ready, false);
   assert.equal(result.reason, "WELCOME_MESSAGE_TOO_LONG");
 });
+\ntest("follow-up settings do not force welcome DM when the creator disables it", () => {\n  const result = build({ campaign: { ...campaign, settings: { ...campaign.settings, followUpEnabled: true, welcomeMessageEnabled: false, dmButtons: [{ title: "Main link", url: "https://example.com" }] } } });\n  assert.equal(result.spec.dm.message, "Thanks!");\n  assert.deepEqual(result.spec.dm.buttons, [{ title: "Main link", url: "https://example.com" }]);\n});\n
