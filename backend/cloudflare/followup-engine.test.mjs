@@ -67,3 +67,35 @@ test("Follow Gate permits follow-ups only after the original welcome DM is compl
   assert.equal(followGateAllowsFollowup({ gate, outboxStatus: "completed" }), true);
   assert.equal(followGateAllowsFollowup({ gate: { gateType: "NONE", status: "disabled" }, outboxStatus: "completed" }), true);
 });
+
+test("production welcome CTA delivery does not require the timed-followup feature flag", async () => {
+  let dueFilter;
+  class MongoClient {
+    async connect() {}
+    db(name) {
+      assert.equal(name, "automationDB");
+      return { collection(collectionName) {
+        assert.equal(collectionName, "cloudflare_production_followups");
+        return { async findOneAndUpdate(filter) { dueFilter = filter; return null; } };
+      } };
+    }
+    async close() {}
+  }
+  const result = await deliverDueFollowups({
+    env: {
+      TRIGGERDM_RUNTIME: "production",
+      PRODUCTION_CUTOVER_APPROVED: "true",
+      ENABLE_PRODUCTION_AUTOMATION: "true",
+      ENABLE_PRODUCTION_EXCLUSIVE_SEND_OWNERSHIP: "true",
+      ENABLE_PRODUCTION_INSTAGRAM_SEND: "true",
+      ENABLE_PRODUCTION_FOLLOWUP_SEND: "false",
+      MONGODB_PRODUCTION_DB: "automationDB",
+      MONGODB_PRODUCTION_URI: "mongodb://user:password@localhost/automationDB"
+    },
+    MongoClient,
+    fetchImpl: async () => { throw new Error("no due item should be sent"); }
+  });
+  assert.equal(result.inspected, 0);
+  assert.deepEqual(dueFilter.kind, "welcome_cta");
+  assert.equal(dueFilter.status, "pending");
+});
