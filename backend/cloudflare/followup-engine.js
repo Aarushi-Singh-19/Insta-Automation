@@ -56,7 +56,10 @@ export function isQualifyingFollowupPostback(event) {
   const payload = event?.postback?.payload;
   return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
 }
-export function isRetryableWelcomeCtaOutboxStatus(status) {\n  return status === "executing" || status === "awaiting_authorization";\n}\nexport function followGateAllowsFollowup({ gate, outboxStatus }) {
+export function isRetryableWelcomeCtaOutboxStatus(status) {
+  return status === "executing" || status === "awaiting_authorization";
+}
+export function followGateAllowsFollowup({ gate, outboxStatus }) {
   return !(gate?.gateType === "FOLLOW" && gate?.status === "enabled") ||
     outboxStatus === "completed";
 }
