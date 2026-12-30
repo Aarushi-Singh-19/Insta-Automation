@@ -145,7 +145,7 @@ function Automations() {
         commentReplyMessage: normalizedCommentReplies[0] || "",
         followGate,
         followGateMessage,
-        welcomeMessageEnabled: welcomeMessageEnabled || followUpEnabled,
+        welcomeMessageEnabled,
         welcomeMessage,
         followUpEnabled,
         welcomeCtaText,
@@ -281,7 +281,7 @@ function Automations() {
 
     setFollowGate(automation.followGate);
     setFollowGateMessage(automation.followGateMessage || "Please follow our profile to unlock your DM! 💖");
-    setWelcomeMessageEnabled(automation.welcomeMessageEnabled === true || automation.followUpEnabled === true);
+    setWelcomeMessageEnabled(automation.welcomeMessageEnabled === true);
     setWelcomeMessage(automation.welcomeMessage || "Hey!\n\nThanks for your interest. Happy to send this across 😊\n\nClick below and I’ll share the link in a sec ✨");
     setFollowUpEnabled(automation.followUpEnabled === true);
     setWelcomeCtaText(automation.welcomeCtaText || "Send me the details");
@@ -761,7 +761,22 @@ function Automations() {
                 </>
               )}
 
-              <h3>3. DM Message</h3>
+              <h3>3. Welcome DM</h3>
+              <section style={{ margin: "0 0 20px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
+                  <input type="checkbox" checked={welcomeMessageEnabled} onChange={(e) => setWelcomeMessageEnabled(e.target.checked)} />
+                  Enable welcome DM
+                </label>
+                <p style={{ margin: "8px 0 12px", color: "#6B7280", fontSize: "13px" }}>Send a friendly first message before the main DM. Customise it and invite the commenter to reply.</p>
+                {welcomeMessageEnabled && <>
+                  <textarea value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} maxLength={1000} placeholder="Write your welcome message..." style={{ width: "100%", minHeight: "105px", padding: "12px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
+                  <label style={{ display: "block", margin: "12px 0 6px", fontSize: "12px", fontWeight: 700 }}>REPLY BUTTON TEXT</label>
+                  <input value={welcomeCtaText} onChange={(e) => setWelcomeCtaText(e.target.value.slice(0, 20))} maxLength={20} placeholder="Send me the details" style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
+                  {followUpEnabled && <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#6B7280" }}>Follow-ups require the welcome reply button and automatically keep this step enabled.</p>}
+                </>}
+              </section>
+
+              <h3>4. DM Message</h3>
 
               <textarea
                 value={dmMessage}
@@ -783,19 +798,7 @@ function Automations() {
                 }}
               /> 
 
-              <section style={{ margin: "0 0 20px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
-                  <input type="checkbox" checked={welcomeMessageEnabled || followUpEnabled} disabled={followUpEnabled} onChange={(e) => setWelcomeMessageEnabled(e.target.checked)} />
-                  Enable welcome DM
-                </label>
-                <p style={{ margin: "8px 0 12px", color: "#6B7280", fontSize: "13px" }}>Send a friendly first message before the main DM. Customise it and invite the commenter to reply.</p>
-                {(welcomeMessageEnabled || followUpEnabled) && <>
-                  <textarea value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} maxLength={1000} placeholder="Write your welcome message..." style={{ width: "100%", minHeight: "105px", padding: "12px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
-                  <label style={{ display: "block", margin: "12px 0 6px", fontSize: "12px", fontWeight: 700 }}>REPLY BUTTON TEXT</label>
-                  <input value={welcomeCtaText} onChange={(e) => setWelcomeCtaText(e.target.value.slice(0, 20))} maxLength={20} placeholder="Send me the details" style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
-                  {followUpEnabled && <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#6B7280" }}>Follow-ups require the welcome reply button and automatically keep this step enabled.</p>}
-                </>}
-              </section>
+
 
               <section
                 style={{
