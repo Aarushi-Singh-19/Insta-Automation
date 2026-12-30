@@ -85,7 +85,7 @@ test("welcome CTA is the only first-message button; main DM buttons are kept for
   assert.equal(result.ready, true);
   assert.deepEqual(result.spec.dm.buttons, [{
     type: "postback", title: "Send me the details",
-    payload: "TRIGGERDM:FOLLOWUP:123:456"
+    payload: "TRIGGERDM:FOLLOWUP:999:123"
   }]);
 });
 
