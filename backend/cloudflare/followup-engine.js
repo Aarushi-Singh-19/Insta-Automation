@@ -56,7 +56,7 @@ export function isQualifyingFollowupPostback(event) {
   const payload = event?.postback?.payload;
   return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
 }
-export function followGateAllowsFollowup({ gate, outboxStatus }) {
+export function isRetryableWelcomeCtaOutboxStatus(status) {\n  return status === "executing" || status === "awaiting_authorization";\n}\nexport function followGateAllowsFollowup({ gate, outboxStatus }) {
   return !(gate?.gateType === "FOLLOW" && gate?.status === "enabled") ||
     outboxStatus === "completed";
 }
@@ -75,7 +75,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         { $or: [
           { kind: "message", status: "pending" },
           { kind: "message", status: "processing_followup", processingStartedAt: { $lt: new Date(now.getTime() - 120000) } },
-          { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: { $in: ["pending", "waiting_follow"] } },
+          { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: { $in: ["pending", "waiting_follow", "waiting_automation"] } },
           { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/, status: "processing_followup",
             processingStartedAt: { $lt: new Date(now.getTime() - 120000) } },
           { kind: "message", status: "waiting_follow" }
@@ -112,10 +112,19 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           { $set: { status: "ignored", outcome: "NO_MATCHING_COMMENT_CONVERSATION", updatedAt: now } });
         summary.ignored++; continue;
       }
-      const outbox = await db.collection(prefix + "_action_outbox").findOne({ _id: source._id,
-        status: { $in: ["completed", "awaiting_follow"] } });
+      const outbox = await db.collection(prefix + "_action_outbox").findOne({ _id: source._id });
+      // The creator can tap the welcome CTA as soon as Instagram displays it,
+      // while the original comment executor is still finalizing its outbox row.
+      // Do not lose that valid click: leave it durable and retry after the
+      // original send transitions from executing to completed.
+      if (isCta && isRetryableWelcomeCtaOutboxStatus(outbox?.status)) {
+        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+          { $set: { status: "waiting_automation", outcome: "ORIGINAL_AUTOMATION_STILL_COMPLETING", updatedAt: now } });
+        summary.ignored++;
+        continue;
+      }
       const campaignId = oid(outbox?.plan?.campaignId);
-      if (!outbox || !campaignId) {
+      if (!outbox || !["completed", "awaiting_follow"].includes(outbox.status) || !campaignId) {
         await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
           { $set: { status: "ignored", outcome: "ORIGINAL_AUTOMATION_NOT_COMPLETED", updatedAt: now } });
         summary.ignored++; continue;
