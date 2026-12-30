@@ -72,7 +72,7 @@ test("fails closed when an enabled welcome message is blank", () => {
   assert.equal(result.ready, false);
   assert.equal(result.reason, "WELCOME_MESSAGE_MISSING");
 });
-test("reserves a button slot for the welcome CTA", () => {
+test("welcome CTA is the only first-message button; main DM buttons are kept for the details DM", () => {
   const result = build({ campaign: { ...campaign, settings: {
     ...campaign.settings, followUpEnabled: true, welcomeMessageEnabled: true,
     welcomeMessage: "Welcome first",
@@ -82,8 +82,11 @@ test("reserves a button slot for the welcome CTA", () => {
       { title: "Third", url: "https://example.com/3" }
     ]
   } } });
-  assert.equal(result.ready, false);
-  assert.equal(result.reason, "INVALID_DM_BUTTONS");
+  assert.equal(result.ready, true);
+  assert.deepEqual(result.spec.dm.buttons, [{
+    type: "postback", title: "Send me the details",
+    payload: "TRIGGERDM:FOLLOWUP:123:456"
+  }]);
 });
 
 test("rejects welcome button-template messages over Instagram's 640-character limit", () => {
