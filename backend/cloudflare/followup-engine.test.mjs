@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback, followGateAllowsFollowup, deliverDueFollowups } from "./followup-engine.js";
+import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback, isRetryableWelcomeCtaOutboxStatus, followGateAllowsFollowup, deliverDueFollowups } from "./followup-engine.js";
 
 const start = new Date("2026-12-29T10:00:00.000Z");
 
@@ -98,4 +98,11 @@ test("production welcome CTA delivery does not require the timed-followup featur
   assert.equal(result.inspected, 0);
   assert.deepEqual(dueFilter.kind, "welcome_cta");
   assert.equal(dueFilter.status, "pending");
+});
+
+test("does not discard a welcome CTA clicked while the original comment automation is finalizing", () => {
+  assert.equal(isRetryableWelcomeCtaOutboxStatus("executing"), true);
+  assert.equal(isRetryableWelcomeCtaOutboxStatus("awaiting_authorization"), true);
+  assert.equal(isRetryableWelcomeCtaOutboxStatus("completed"), false);
+  assert.equal(isRetryableWelcomeCtaOutboxStatus("needs_review"), false);
 });
