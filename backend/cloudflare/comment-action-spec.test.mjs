@@ -83,3 +83,11 @@ test("reserves a button slot for the welcome CTA", () => {
   assert.equal(result.ready, false);
   assert.equal(result.reason, "INVALID_DM_BUTTONS");
 });
+
+test("rejects welcome button-template messages over Instagram's 640-character limit", () => {
+  const result = build({ campaign: { ...campaign, settings: {
+    ...campaign.settings, welcomeMessageEnabled: true, welcomeMessage: "x".repeat(641)
+  } } });
+  assert.equal(result.ready, false);
+  assert.equal(result.reason, "WELCOME_MESSAGE_TOO_LONG");
+});

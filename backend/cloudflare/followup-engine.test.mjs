@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback, followGateAllowsFollowup, deliverDueFollowups } from "./followup-engine.js";
-import { isWelcomeMessageEnabled } from "./comment-action-spec.js";
+import { buildFollowupSchedule, isFollowupWindowOpen, isQualifyingFollowupPostback, deliverDueFollowups } from "./followup-engine.js";
 
 const start = new Date("2026-12-29T10:00:00.000Z");
 
@@ -59,18 +58,4 @@ test("does not connect to MongoDB or send when staging follow-up delivery is dis
   });
   assert.deepEqual(result, { skipped: "disabled" });
   assert.equal(connected, false);
-});
-
-test("Follow Gate permits follow-ups only after the original welcome DM is completed", () => {
-  const gate = { gateType: "FOLLOW", status: "enabled" };
-  assert.equal(followGateAllowsFollowup({ gate, outboxStatus: "awaiting_follow" }), false);
-  assert.equal(followGateAllowsFollowup({ gate, outboxStatus: "executing" }), false);
-  assert.equal(followGateAllowsFollowup({ gate, outboxStatus: "completed" }), true);
-  assert.equal(followGateAllowsFollowup({ gate: { gateType: "NONE", status: "disabled" }, outboxStatus: "completed" }), true);
-});
-
-test("keeps follow-up campaigns compatible with older saved welcome settings", () => {
-  assert.equal(isWelcomeMessageEnabled({ followUpEnabled: true }), true);
-  assert.equal(isWelcomeMessageEnabled({ welcomeMessageEnabled: true }), true);
-  assert.equal(isWelcomeMessageEnabled({ followUpEnabled: false, welcomeMessageEnabled: false }), false);
 });

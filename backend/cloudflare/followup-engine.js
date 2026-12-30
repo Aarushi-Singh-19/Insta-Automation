@@ -1,7 +1,6 @@
 import { ObjectId } from "mongodb";
 import { automationRuntime } from "./automation-runtime.js";
 import { sendInstagramDM } from "./instagram-graph.js";
-import { isWelcomeMessageEnabled } from "./comment-action-spec.js";
 
 const oid = value => /^[a-f0-9]{24}$/i.test(String(value || "")) ? new ObjectId(String(value)) : null;
 const digits = value => /^\d+$/.test(String(value ?? ""));
@@ -56,10 +55,6 @@ export function buildFollowupSchedule({ messages, interactionAt }) {
 export function isQualifyingFollowupPostback(event) {
   const payload = event?.postback?.payload;
   return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
-}
-export function followGateAllowsFollowup({ gate, outboxStatus }) {
-  return !(gate?.gateType === "FOLLOW" && gate?.status === "enabled") ||
-    outboxStatus === "completed";
 }
 
 // Process only inbound messages and the dedicated welcome CTA. Follow Gate
@@ -125,19 +120,23 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       const sequence = campaign?.settings?.followUpMessages;
       const followupsEnabled = campaign?.settings?.followUpEnabled === true &&
         Array.isArray(sequence) && sequence.length > 0;
-      const welcomeCtaEnabled = isCta && isWelcomeMessageEnabled(campaign?.settings) &&
+      const welcomeCtaEnabled = isCta && campaign?.settings?.welcomeMessageEnabled === true &&
         typeof campaign?.settings?.dmMessage === "string" && campaign.settings.dmMessage.trim();
       if (!campaign || (!followupsEnabled && !welcomeCtaEnabled)) {
         await inbox.updateOne({ _id: eventRow._id, status: "ignored" },
           { $set: { outcome: "FOLLOWUPS_DISABLED", updatedAt: now } });
         summary.ignored++; continue;
       }
-      if (!followGateAllowsFollowup({ gate: campaign.gate, outboxStatus: outbox.status })) {
-        // The original welcome DM has not been delivered yet. Keep the event
-        // pending until the Follow Gate path completes and marks its outbox done.
-        await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
-          { $set: { status: "waiting_follow", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
-        summary.ignored++; continue;
+      if (campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled") {
+        const gate = await db.collection(prefix + "_follow_gate_sessions").findOne({
+          _id: "follow:" + String(source._id), status: "VERIFIED", recipientId: senderId
+        });
+        if (!gate) {
+          // Preserve the qualifying interaction until Follow Gate verification completes.
+          await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
+            { $set: { status: "waiting_follow", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
+          summary.ignored++; continue;
+        }
       }
       if (productionCutoff(env) && (!eventRow.receivedAt || eventRow.receivedAt < productionCutoff(env))) {
         await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
@@ -205,8 +204,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       const latestState = await conversationState.findOne({ _id: String(source._id) });
       if (latestState?.lastInteractionInboxId !== String(eventRow._id)) {
         const cancelled = await followups.updateMany({
-          conversationId: String(source._id), interactionInboxId: String(eventRow._id),
-          status: "pending", kind: { $ne: "welcome_cta" }
+          conversationId: String(source._id), interactionInboxId: String(eventRow._id), status: "pending"
         }, { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", cancelledAt: now } });
         summary.cancelled += cancelled.modifiedCount || 0;
       }
@@ -285,15 +283,13 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const automation = campaign?.automationId
         ? await db.collection("automations").findOne({ _id: campaign.automationId, user: item.userId, status: "active" })
         : null;
-      const sourceOutbox = await db.collection(prefix + "_action_outbox").findOne(
-        { _id: item.sourceInboxId }, { projection: { status: 1 } });
       const isWelcomeCta = item.kind === "welcome_cta";
       const configuredFollowup = isWelcomeCta ? null : campaign?.settings?.followUpMessages?.[item.sequence];
       const configuredMessage = isWelcomeCta ? campaign?.settings?.dmMessage : configuredFollowup?.message;
       const configuredButtons = isWelcomeCta
         ? (campaign?.settings?.dmButtons || []) : (configuredFollowup?.buttons || []);
       if (!campaign || (isWelcomeCta
-            ? !isWelcomeMessageEnabled(campaign.settings)
+            ? campaign.settings?.welcomeMessageEnabled !== true
             : campaign.settings?.followUpEnabled !== true || !configuredFollowup) ||
           configuredMessage !== item.message ||
           JSON.stringify(configuredButtons) !== JSON.stringify(item.buttons || []) ||
@@ -305,10 +301,15 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
           { $set: { status: "blocked", outcome: "CURRENT_AUTOMATION_CONTEXT_UNAVAILABLE", updatedAt: now } });
         summary.blocked++; continue;
       }
-      if (!followGateAllowsFollowup({ gate: campaign.gate, outboxStatus: sourceOutbox?.status })) {
-        await followups.updateOne({ _id: item._id, status: "sending" },
-          { $set: { status: "blocked", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
-        summary.blocked++; continue;
+      if (campaign.gate?.gateType === "FOLLOW" && campaign.gate?.status === "enabled") {
+        const gate = await db.collection(prefix + "_follow_gate_sessions").findOne({
+          _id: "follow:" + item.sourceInboxId, status: "VERIFIED", recipientId: item.recipientId
+        });
+        if (!gate) {
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "blocked", outcome: "FOLLOW_GATE_NOT_VERIFIED", updatedAt: now } });
+          summary.blocked++; continue;
+        }
       }
       const period = usagePeriod(user, now);
       if (!period) {
