@@ -225,9 +225,15 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
 // guards used by the comment executor and fails closed on missing quota baselines.
 export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch, limit = 5, now = new Date() }) {
   const { uri, dbName, production, prefix } = automationRuntime(env);
+  // The welcome CTA's details DM is part of the already-enabled comment
+  // automation flow, not an optional timed follow-up. Keep timed sequences
+  // behind their own flag, but allow CTA replies under the existing Instagram
+  // send gate. Staging remains fully opt-in and account-scoped.
+  const timedFollowupsEnabled = production
+    ? env.ENABLE_PRODUCTION_FOLLOWUP_SEND === "true"
+    : env.ENABLE_STAGING_BACKGROUND_SEND === "true";
   if (production) {
-    if (env.ENABLE_PRODUCTION_FOLLOWUP_SEND !== "true" ||
-        env.ENABLE_PRODUCTION_INSTAGRAM_SEND !== "true") return { skipped: "disabled" };
+    if (env.ENABLE_PRODUCTION_INSTAGRAM_SEND !== "true") return { skipped: "disabled" };
   } else if (env.ENABLE_STAGING_BACKGROUND_SEND !== "true" ||
       env.ENABLE_STAGING_INSTAGRAM_SEND !== "true" ||
       env.ENABLE_STAGING_EXCLUSIVE_SEND_OWNERSHIP !== "true" ||
@@ -240,7 +246,8 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
     const db = client.db(dbName), followups = db.collection(prefix + "_followups");
     for (let i = 0; i < limit; i++) {
       const claimed = await followups.findOneAndUpdate(
-        { status: "pending", dueAt: { $lte: now } },
+        { status: "pending", dueAt: { $lte: now },
+          ...(!timedFollowupsEnabled ? { kind: "welcome_cta" } : {}) },
         { $set: { status: "sending", sendingStartedAt: now } },
         { sort: { dueAt: 1, _id: 1 }, returnDocument: "after" });
       const item = claimed?.value ?? claimed;
