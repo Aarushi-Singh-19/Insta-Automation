@@ -56,6 +56,10 @@ export function isQualifyingFollowupPostback(event) {
   const payload = event?.postback?.payload;
   return typeof payload === "string" && /^TRIGGERDM:FOLLOWUP:\d+:\d+$/.test(payload);
 }
+export function followGateAllowsFollowup({ gate, outboxStatus }) {
+  return !(gate?.gateType === "FOLLOW" && gate?.status === "enabled") ||
+    outboxStatus === "completed";
+}
 
 // Process only inbound messages and the dedicated welcome CTA. Follow Gate
 // postbacks have a different payload and are never treated as CTA interactions.
