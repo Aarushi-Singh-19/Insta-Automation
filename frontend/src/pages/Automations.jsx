@@ -147,7 +147,7 @@ function Automations() {
         followGateMessage,
         welcomeMessageEnabled,
         welcomeMessage,
-        followUpEnabled,
+        followUpEnabled: false,
         welcomeCtaText,
         followUpMessages: normalizedFollowUps,
       };
@@ -841,41 +841,14 @@ function Automations() {
                 )}
               </section>
 
-              <section style={{ margin: "0 0 24px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
-                  <input type="checkbox" checked={followUpEnabled} onChange={(e) => { setFollowUpEnabled(e.target.checked); if (e.target.checked) setWelcomeMessageEnabled(true); }} />
-                  Enable follow-up DMs
-                </label>
-                <p style={{ margin: "8px 0 14px", color: "#6B7280", fontSize: "13px" }}>
-                  Schedule up to 5 custom reminders after a qualifying Instagram interaction. Messages are sent only while Meta's 24-hour messaging window remains open.
+              <section style={{ margin: "0 0 24px", padding: "18px", border: "1px solid #E9D5FF", borderRadius: "14px", background: "#FAF5FF" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+                  <strong style={{ fontSize: "15px", color: "#1F2937" }}>Follow-up DMs</strong>
+                  <span style={{ display: "inline-flex", alignItems: "center", padding: "5px 10px", borderRadius: "999px", background: "#F3E8FF", color: "#7E22CE", fontSize: "11px", fontWeight: 700, letterSpacing: "0.02em" }}>UNDER CONSTRUCTION</span>
+                </div>
+                <p style={{ margin: "10px 0 0", color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
+                  We're working on this feature to make scheduled follow-up messages reliable. It isn't available yet, so you can't enable or configure follow-up DMs right now.
                 </p>
-                {followUpEnabled && <>
-                  {followUpMessages.map((item, index) => (
-                    <div key={item.id} style={{ display: "grid", gridTemplateColumns: "minmax(130px, 0.8fr) minmax(220px, 2fr) auto", gap: "12px", alignItems: "start", padding: "14px 0", borderTop: "1px solid #E5E7EB" }}>
-                      <div>
-                        <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>AFTER (minutes)</label>
-                        <input type="number" min="1" max="1439" value={item.delayMinutes} onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, delayMinutes: e.target.value } : entry))} style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px" }} />
-                      </div>
-                      <div>
-                        <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>MESSAGE {index + 1}</label>
-                        <textarea value={item.message} onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, message: e.target.value } : entry))} maxLength={1000} placeholder="Write your follow-up message..." style={{ width: "100%", minHeight: "88px", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
-                        <p style={{ margin: "4px 0 0", fontSize: "11px", color: "#6B7280" }}>{item.message.length}/1000 characters</p>
-                        <div style={{ marginTop: "10px", padding: "10px", border: "1px solid #E5E7EB", borderRadius: "9px", background: "#FFFFFF" }}>
-                          <strong style={{ fontSize: "12px" }}>Buttons for this follow-up (optional)</strong>
-                          {(item.buttons || []).map((button, buttonIndex) => <div key={buttonIndex} style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr auto", gap: "6px", marginTop: "8px" }}>
-                            <input value={button.title} maxLength={20} placeholder="Button label" onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: (entry.buttons || []).map((b, i) => i === buttonIndex ? { ...b, title: e.target.value } : b) } : entry))} style={{ minWidth: 0, padding: "8px", border: "1px solid #D1D5DB", borderRadius: "7px" }} />
-                            <input type="url" value={button.url} placeholder="https://..." onChange={(e) => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: (entry.buttons || []).map((b, i) => i === buttonIndex ? { ...b, url: e.target.value } : b) } : entry))} style={{ minWidth: 0, padding: "8px", border: "1px solid #D1D5DB", borderRadius: "7px" }} />
-                            <button type="button" onClick={() => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: entry.buttons.filter((_, i) => i !== buttonIndex) } : entry))} style={{ border: 0, background: "transparent", color: "#DC2626" }}>×</button>
-                          </div>)}
-                          {(item.buttons || []).length < 3 && <button type="button" onClick={() => setFollowUpMessages((items) => items.map((entry) => entry.id === item.id ? { ...entry, buttons: [...(entry.buttons || []), { title: "", url: "" }] } : entry))} style={{ marginTop: "8px", fontSize: "12px", color: "#7C3AED", fontWeight: 600 }}>+ Add button</button>}
-                        </div>
-                      </div>
-                      <button type="button" onClick={() => setFollowUpMessages((items) => items.filter((entry) => entry.id !== item.id))} aria-label={`Remove follow-up ${index + 1}`} style={{ marginTop: "24px", border: "none", background: "transparent", color: "#DC2626", cursor: "pointer", fontSize: "18px" }}>×</button>
-                    </div>
-                  ))}
-                  {followUpMessages.length < 5 && <button type="button" onClick={() => setFollowUpMessages((items) => [...items, { id: Math.max(0, ...items.map((item) => item.id)) + 1, delayMinutes: (Number(items[items.length - 1]?.delayMinutes) || 0) + 60, message: "", buttons: [] }])} style={{ marginTop: "8px", padding: "10px 14px", border: "1px solid #D1D5DB", borderRadius: "9px", background: "#fff", cursor: "pointer", fontWeight: 600 }}>+ Add follow-up</button>}
-                  <p style={{ margin: "10px 0 0", fontSize: "12px", color: "#6B7280" }}>Delays must increase and stay below 24 hours. A follow-up is skipped if the messaging window has expired.</p>
-                </>}
               </section>
 
 
