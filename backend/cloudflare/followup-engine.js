@@ -160,18 +160,20 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         summary.ignored++; continue;
       }
       const interactedAt = interactionDate(event, eventRow.receivedAt);
+      // Timers belong to the account/recipient conversation, not one comment.
+      const conversationId = accountId + ":" + senderId;
       const conversationState = db.collection(prefix + "_followup_conversations");
       let state;
       try {
         const claimedState = await conversationState.findOneAndUpdate({
-          _id: String(source._id),
+          _id: conversationId,
           $or: [{ lastInteractionAt: { $lt: interactedAt } }, { lastInteractionAt: { $exists: false } }]
         }, { $set: { lastInteractionAt: interactedAt, lastInteractionInboxId: String(eventRow._id),
           updatedAt: now } }, { upsert: true, returnDocument: "after" });
         state = claimedState?.value ?? claimedState;
       } catch (error) {
         if (error?.code !== 11000) throw error;
-        state = await conversationState.findOne({ _id: String(source._id) });
+        state = await conversationState.findOne({ _id: conversationId });
       }
       if (state?.lastInteractionInboxId !== String(eventRow._id)) {
         await inbox.updateOne({ _id: eventRow._id, status: "processing_followup" },
@@ -187,7 +189,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         summary.ignored++; continue;
       }
       const followups = db.collection(prefix + "_followups");
-      const prior = await followups.updateMany({ conversationId: String(source._id),
+      const prior = await followups.updateMany({ accountId, recipientId: senderId,
         status: "pending", kind: { $ne: "welcome_cta" } },
         { $set: { status: "cancelled", cancelledAt: now, cancelReason: "NEW_QUALIFYING_INTERACTION" } });
       summary.cancelled += prior.modifiedCount || 0;
@@ -195,7 +197,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
       if (welcomeCtaEnabled) {
         const welcomeId = "welcome-cta:" + String(source._id);
         const result = await followups.updateOne({ _id: welcomeId }, { $setOnInsert: {
-          _id: welcomeId, kind: "welcome_cta", conversationId: String(source._id),
+          _id: welcomeId, kind: "welcome_cta", conversationId,
           sourceInboxId: String(source._id), interactionInboxId: String(eventRow._id),
           campaignId: campaign._id, userId: campaign.userId, accountId, recipientId: senderId,
           sequence: -1, message: campaign.settings.dmMessage,
@@ -209,7 +211,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         const index = item.sequence, dueAt = item.dueAt;
         const id = "followup:" + String(source._id) + ":" + String(eventRow._id) + ":" + index;
         const result = await followups.updateOne({ _id: id }, { $setOnInsert: {
-          _id: id, conversationId: String(source._id), sourceInboxId: String(source._id),
+          _id: id, conversationId, sourceInboxId: String(source._id),
           interactionInboxId: String(eventRow._id), campaignId: campaign._id,
           userId: campaign.userId, accountId, recipientId: senderId,
           sequence: index, message: item.message, buttons: item.buttons || [], dueAt, windowExpiresAt: item.windowExpiresAt,
@@ -217,10 +219,10 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         } }, { upsert: true });
         scheduled += result.upsertedCount || 0;
       }
-      const latestState = await conversationState.findOne({ _id: String(source._id) });
+      const latestState = await conversationState.findOne({ _id: conversationId });
       if (latestState?.lastInteractionInboxId !== String(eventRow._id)) {
         const cancelled = await followups.updateMany({
-          conversationId: String(source._id), interactionInboxId: String(eventRow._id), status: "pending"
+          accountId, recipientId: senderId, interactionInboxId: String(eventRow._id), status: "pending"
         }, { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", cancelledAt: now } });
         summary.cancelled += cancelled.modifiedCount || 0;
       }
@@ -230,6 +232,43 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
     }
     return summary;
   } finally { await client.close(); }
+}
+
+// Recover abandoned claims after Worker termination. Claims without a send record
+// can be safely released; claims with an unresolved provider request go to review.
+export async function recoverStaleFollowupClaims({ db, prefix, now = new Date(), limit = 20 }) {
+  const followups = db.collection(prefix + "_followups");
+  const sends = db.collection(prefix + "_action_sends");
+  const staleBefore = new Date(now.getTime() - 120000);
+  const stale = await followups.find({ status: "sending", sendingStartedAt: { $lt: staleBefore } })
+    .sort({ sendingStartedAt: 1, _id: 1 }).limit(limit).toArray();
+  const summary = { inspected: stale.length, released: 0, reconciled: 0, needsReview: 0 };
+  for (const item of stale) {
+    const send = await sends.findOne({ _id: String(item._id) });
+    if (send?.status === "sent" && send.providerId) {
+      await followups.updateOne({ _id: item._id, status: "sending" },
+        { $set: { status: "sent", providerId: send.providerId, sentAt: send.completedAt || now },
+          $unset: { sendingStartedAt: "" } });
+      summary.reconciled++;
+    } else if (send?.status === "retryable") {
+      await followups.updateOne({ _id: item._id, status: "sending" },
+        { $set: { status: "pending", dueAt: send.nextAttemptAt || now, updatedAt: now },
+          $unset: { sendingStartedAt: "" } });
+      summary.released++;
+    } else if (send?.status === "sending") {
+      await sends.updateOne({ _id: String(item._id), status: "sending" },
+        { $set: { status: "needs_review", outcome: "WORKER_RESTART_DURING_PROVIDER_REQUEST", updatedAt: now } });
+      await followups.updateOne({ _id: item._id, status: "sending" },
+        { $set: { status: "needs_review", outcome: "PROVIDER_RESULT_UNCERTAIN", updatedAt: now },
+          $unset: { sendingStartedAt: "" } });
+      summary.needsReview++;
+    } else {
+      await followups.updateOne({ _id: item._id, status: "sending" },
+        { $set: { status: "pending", updatedAt: now }, $unset: { sendingStartedAt: "" } });
+      summary.released++;
+    }
+  }
+  return summary;
 }
 
 // Due-message sender. A claim is consumed before Graph I/O; uncertain outcomes
@@ -256,6 +295,7 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
   try {
     await client.connect();
     const db = client.db(dbName), followups = db.collection(prefix + "_followups");
+    summary.recovery = await recoverStaleFollowupClaims({ db, prefix, now, limit: 20 });
     for (let i = 0; i < limit; i++) {
       const claimed = await followups.findOneAndUpdate(
         { status: "pending", dueAt: { $lte: now },
@@ -279,6 +319,18 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
         await followups.updateOne({ _id: item._id, status: "sending" },
           { $set: { status: "cancelled", cancelReason: "NEWER_INTERACTION", updatedAt: now } });
         summary.blocked++; continue;
+      }
+      // Enforce strict sequence order. Ambiguous/blocked earlier messages hold later ones.
+      if (item.kind !== "welcome_cta") {
+        const earlier = await followups.findOne({ conversationId: item.conversationId,
+          sequence: { $lt: item.sequence },
+          status: { $in: ["pending", "sending", "needs_review", "blocked"] } },
+          { projection: { _id: 1 } });
+        if (earlier) {
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "pending", updatedAt: now }, $unset: { sendingStartedAt: "" } });
+          break;
+        }
       }
       const newerInteraction = item.kind === "welcome_cta" ? null :
         await db.collection(prefix + "_webhook_inbox").findOne({
@@ -344,6 +396,20 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
           { $set: { status: "blocked", outcome: "SUBSCRIPTION_UNAVAILABLE", updatedAt: now } });
         summary.blocked++; continue;
       }
+      const sendId = String(item._id), sends = db.collection(prefix + "_action_sends");
+      const existingSend = await sends.findOne({ _id: sendId });
+      if (existingSend?.status === "sent" && existingSend.providerId) {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "sent", providerId: existingSend.providerId,
+            sentAt: existingSend.completedAt || now }, $unset: { sendingStartedAt: "" } });
+        summary.sent++; continue;
+      }
+      if (existingSend && existingSend.status !== "retryable") {
+        await followups.updateOne({ _id: item._id, status: "sending" },
+          { $set: { status: "needs_review", outcome: "EXISTING_SEND_CLAIM_UNRESOLVED", updatedAt: now } });
+        summary.uncertain++; continue;
+      }
+      const reusingReservation = existingSend?.status === "retryable" && Boolean(existingSend.quotaId);
       const quotaId = String(user._id) + ":" + period.key, quotas = db.collection(prefix + "_dm_quotas");
       if (!production) await quotas.updateOne({ _id: quotaId }, { $setOnInsert: {
         userId: user._id, period: period.period, limit: period.limit, baselineSent: 0,
@@ -352,33 +418,51 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
       const counter = await quotas.findOne({ _id: quotaId });
       if (!counter || counter.baselineVerified !== true || counter.period !== period.period ||
           counter.limit !== period.limit || !Number.isSafeInteger(counter.baselineSent) ||
-          !Number.isSafeInteger(counter.reserved) || counter.baselineSent + counter.reserved >= period.limit ||
+          !Number.isSafeInteger(counter.reserved) ||
+          (!reusingReservation && counter.baselineSent + counter.reserved >= period.limit) ||
           (production && !["fresh-start-owner-approved", "render-reconciliation", "period-started-after-cutover"].includes(counter.baselineSource))) {
         await followups.updateOne({ _id: item._id, status: "sending" },
           { $set: { status: "blocked", outcome: "QUOTA_COUNTER_UNVERIFIED", updatedAt: now } });
         summary.blocked++; continue;
       }
-      const reservation = await quotas.updateOne({ _id: quotaId, baselineVerified: true,
-        baselineSent: counter.baselineSent, reserved: counter.reserved,
-        $expr: { $lt: [{ $add: ["$baselineSent", "$reserved"] }, "$limit"] } },
-        { $inc: { reserved: 1 } });
-      if (reservation.modifiedCount !== 1) {
+      if (reusingReservation && String(existingSend.quotaId) !== quotaId) {
         await followups.updateOne({ _id: item._id, status: "sending" },
-          { $set: { status: "blocked", outcome: "QUOTA_EXHAUSTED", updatedAt: now } });
+          { $set: { status: "blocked", outcome: "RETRY_QUOTA_PERIOD_CHANGED", updatedAt: now } });
         summary.blocked++; continue;
       }
-      const sendId = String(item._id);
-      try {
-        await db.collection(prefix + "_action_sends").insertOne({
-          _id: sendId, outboxId: item.sourceInboxId, kind: "followup",
-          status: "sending", quotaId, startedAt: now
-        });
-      } catch (error) {
-        await quotas.updateOne({ _id: quotaId }, { $inc: { reserved: -1 } });
-        await followups.updateOne({ _id: item._id, status: "sending" },
-          { $set: { status: error?.code === 11000 ? "needs_review" : "blocked",
-            outcome: "SEND_CLAIM_CONFLICT", updatedAt: now } });
-        summary.uncertain++; continue;
+      if (reusingReservation) {
+        const resumed = await sends.updateOne({ _id: sendId, status: "retryable" },
+          { $set: { status: "sending", startedAt: now }, $inc: { attemptCount: 1 } });
+        if (resumed.modifiedCount !== 1) {
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "needs_review", outcome: "RETRY_CLAIM_CONFLICT", updatedAt: now } });
+          summary.uncertain++; continue;
+        }
+      } else {
+        if (counter.baselineSent + counter.reserved >= period.limit) {
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "blocked", outcome: "QUOTA_EXHAUSTED", updatedAt: now } });
+          summary.blocked++; continue;
+        }
+        const reservation = await quotas.updateOne({ _id: quotaId, baselineVerified: true,
+          baselineSent: counter.baselineSent, reserved: counter.reserved,
+          $expr: { $lt: [{ $add: ["$baselineSent", "$reserved"] }, "$limit"] } },
+          { $inc: { reserved: 1 } });
+        if (reservation.modifiedCount !== 1) {
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "blocked", outcome: "QUOTA_EXHAUSTED", updatedAt: now } });
+          summary.blocked++; continue;
+        }
+        try {
+          await sends.insertOne({ _id: sendId, outboxId: item.sourceInboxId, kind: "followup",
+            status: "sending", quotaId, attemptCount: 1, startedAt: now });
+        } catch (error) {
+          await quotas.updateOne({ _id: quotaId }, { $inc: { reserved: -1 } });
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: error?.code === 11000 ? "needs_review" : "blocked",
+              outcome: "SEND_CLAIM_CONFLICT", updatedAt: now } });
+          summary.uncertain++; continue;
+        }
       }
       try {
         const result = await sendInstagramDM({
@@ -395,11 +479,27 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
           { $inc: { "metrics.dmsSent": 1 } });
         summary.sent++;
       } catch (error) {
-        await db.collection(prefix + "_action_sends").updateOne({ _id: sendId, status: "sending" },
-          { $set: { status: "needs_review", errorCode: String(error?.message || "UNKNOWN").slice(0, 80) } });
-        await followups.updateOne({ _id: item._id, status: "sending" },
-          { $set: { status: "needs_review", outcome: "PROVIDER_RESULT_UNCERTAIN" } });
-        summary.uncertain++;
+        const send = await sends.findOne({ _id: sendId });
+        const attempts = Number(send?.attemptCount) || 1;
+        // Retry only an explicit HTTP 429 rejection. Network errors, timeouts,
+        // 5xx and malformed responses have ambiguous outcomes and are not resent.
+        if (error?.status === 429 && attempts < 3) {
+          const nextAttemptAt = new Date(now.getTime() + (attempts === 1 ? 60000 : 300000));
+          await sends.updateOne({ _id: sendId, status: "sending" },
+            { $set: { status: "retryable", nextAttemptAt, errorCode: "HTTP_429", updatedAt: now } });
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "pending", dueAt: nextAttemptAt, attemptCount: attempts,
+              outcome: "RATE_LIMIT_RETRY_SCHEDULED", updatedAt: now },
+              $unset: { sendingStartedAt: "" } });
+        } else {
+          await sends.updateOne({ _id: sendId, status: "sending" },
+            { $set: { status: "needs_review", errorCode: error?.status === 429 ?
+              "HTTP_429_RETRY_EXHAUSTED" : String(error?.message || "UNKNOWN").slice(0, 80) } });
+          await followups.updateOne({ _id: item._id, status: "sending" },
+            { $set: { status: "needs_review", outcome: error?.status === 429 ?
+              "RATE_LIMIT_RETRY_EXHAUSTED" : "PROVIDER_RESULT_UNCERTAIN" } });
+          summary.uncertain++;
+        }
       }
     }
     return summary;
