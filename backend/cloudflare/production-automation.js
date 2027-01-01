@@ -4,7 +4,7 @@ import { prepareStagingActionOutbox } from "./staging-action-outbox.js";
 import { processStagingFollowPostbacks } from "./staging-follow-postback-processor.js";
 import { executeStagingActions } from "./staging-action-executor.js";
 import { reconcileStagingStates } from "./staging-reconciliation.js";
-import { scheduleQualifyingFollowups, deliverDueFollowups } from "./followup-engine.js";
+import { scheduleQualifyingFollowups, deliverDueFollowups, isQualifyingFollowupPostback } from "./followup-engine.js";
 
 async function measureStage(stage, run) {
   const startedAt = Date.now();
@@ -17,17 +17,9 @@ async function measureStage(stage, run) {
   }
 }
 
-export async function runTargetedPostbackFollowupDrain({
-  env, MongoClient, fetchImpl = fetch,
-  schedule = scheduleQualifyingFollowups, deliver = deliverDueFollowups
-}) {
-  const followupScheduling = await measureStage("followup_scheduling", () =>
-    schedule({ env, MongoClient, limit: 20 }));
-  const followupDelivery = env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true"
-    ? await measureStage("followup_delivery", () =>
-      deliver({ env, MongoClient, fetchImpl, limit: 5 }))
-    : { skipped: "disabled" };
-  return { followupScheduling, followupDelivery };
+export function shouldUseTargetedFollowPostbackDrain({ comments = [], postbacks = [] } = {}) {
+  return comments.length === 0 && postbacks.length > 0 &&
+    !postbacks.some(isQualifyingFollowupPostback);
 }
 
 export async function drainProductionAutomation({ env, MongoClient, fetchImpl = fetch, runReconciliation = true, postbackIds = [] }) {
@@ -50,13 +42,7 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
         }));
       }
     }
-    // Webhook-triggered postbacks take this fast path. A welcome CTA is also a
-    // postback, so without this drain it would wait for the next cron tick (or
-    // longer when the scheduled MongoDB drain is unavailable). Run durable
-    // follow-up scheduling only after Follow Gate postbacks have been handled,
-    // so a verified recipient can be released in this same invocation.
-    const followups = await runTargetedPostbackFollowupDrain({ env, MongoClient, fetchImpl });
-    return { targetedPostbacks: postbackIds.length, ...followups };
+    return { targetedPostbacks: postbackIds.length };
   }
   const reconciliation = runReconciliation
     ? await measureStage("reconciliation", () => reconcileStagingStates({ env, MongoClient }))
