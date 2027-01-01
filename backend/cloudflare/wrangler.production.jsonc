@@ -10,8 +10,7 @@
   "vars": {
     "TRIGGERDM_RUNTIME": "production",
     "MONGODB_PRODUCTION_DB": "automationDB",
-    "UPSTREAM_ORIGIN": "",
-    "ENABLE_PRODUCTION_FOLLOWUP_SEND": "true"
+    "UPSTREAM_ORIGIN": ""
   },
   "triggers": {
     "crons": [

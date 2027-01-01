@@ -69,7 +69,7 @@ export default {
           console.error("Production billing recovery unavailable", error?.name || "Error");
         }));
       }
-      if (env.ENABLE_PRODUCTION_FOLLOWUP_SEND === "true") {
+      if (env.TRIGGERDM_RUNTIME === "production") {
         ctx.waitUntil((async () => {
           await scheduleQualifyingFollowups({ env, MongoClient, limit: 20 });
           await deliverDueFollowups({ env, MongoClient, limit: 5 });
