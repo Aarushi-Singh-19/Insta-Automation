@@ -14,7 +14,8 @@ const FOLLOWUP_STAGING_TEST_ENABLED =
   /staging/i.test(import.meta.env.VITE_API_URL || "") &&
   (import.meta.env.VITE_ENABLE_FOLLOWUP_TESTING === "true" ||
     (typeof window !== "undefined" &&
-      window.location.hostname.startsWith("migration-cloudflare-backend.")));
+      window.location.hostname.endsWith(".pages.dev") &&
+      window.location.hostname !== "insta-automation.pages.dev"));
 
 function Automations() {
   const navigate = useNavigate();
