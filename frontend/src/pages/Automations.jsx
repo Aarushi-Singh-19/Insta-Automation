@@ -10,6 +10,12 @@ const DEFAULT_COMMENT_REPLIES = [
   "Your DM is on its way! Have a look 📩",
 ];
 
+const FOLLOWUP_STAGING_TEST_ENABLED =
+  /staging/i.test(import.meta.env.VITE_API_URL || "") &&
+  (import.meta.env.VITE_ENABLE_FOLLOWUP_TESTING === "true" ||
+    (typeof window !== "undefined" &&
+      window.location.hostname.startsWith("migration-cloudflare-backend.")));
+
 function Automations() {
   const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
@@ -849,7 +855,7 @@ function Automations() {
                 <p style={{ margin: "10px 0 14px", color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
                   Staging verification only. Keep this disabled for real customer conversations until the feature completes testing.
                 </p>
-                {import.meta.env.VITE_ENABLE_FOLLOWUP_TESTING === "true" && /staging/i.test(import.meta.env.VITE_API_URL || "") ? (
+                {FOLLOWUP_STAGING_TEST_ENABLED ? (
                   <>
                     <label style={{ display: "flex", alignItems: "center", gap: "9px", marginBottom: "14px", color: "#374151", fontSize: "14px", fontWeight: 600 }}>
                       <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
