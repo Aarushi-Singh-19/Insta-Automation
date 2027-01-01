@@ -17,6 +17,19 @@ async function measureStage(stage, run) {
   }
 }
 
+export async function runTargetedPostbackFollowupDrain({
+  env, MongoClient, fetchImpl = fetch,
+  schedule = scheduleQualifyingFollowups, deliver = deliverDueFollowups
+}) {
+  const followupScheduling = await measureStage("followup_scheduling", () =>
+    schedule({ env, MongoClient, limit: 20 }));
+  const followupDelivery = env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true"
+    ? await measureStage("followup_delivery", () =>
+      deliver({ env, MongoClient, fetchImpl, limit: 5 }))
+    : { skipped: "disabled" };
+  return { followupScheduling, followupDelivery };
+}
+
 export async function drainProductionAutomation({ env, MongoClient, fetchImpl = fetch, runReconciliation = true, postbackIds = [] }) {
   if (env?.TRIGGERDM_RUNTIME !== "production" || env.ENABLE_PRODUCTION_AUTOMATION !== "true")
     return { skipped: "disabled" };
@@ -42,13 +55,8 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
     // longer when the scheduled MongoDB drain is unavailable). Run durable
     // follow-up scheduling only after Follow Gate postbacks have been handled,
     // so a verified recipient can be released in this same invocation.
-    const followupScheduling = await measureStage("followup_scheduling", () =>
-      scheduleQualifyingFollowups({ env, MongoClient, limit: 20 }));
-    const followupDelivery = env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true"
-      ? await measureStage("followup_delivery", () =>
-        deliverDueFollowups({ env, MongoClient, fetchImpl, limit: 5 }))
-      : { skipped: "disabled" };
-    return { targetedPostbacks: postbackIds.length, followupScheduling, followupDelivery };
+    const followups = await runTargetedPostbackFollowupDrain({ env, MongoClient, fetchImpl });
+    return { targetedPostbacks: postbackIds.length, ...followups };
   }
   const reconciliation = runReconciliation
     ? await measureStage("reconciliation", () => reconcileStagingStates({ env, MongoClient }))
