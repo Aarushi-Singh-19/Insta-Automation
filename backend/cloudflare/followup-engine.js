@@ -189,8 +189,15 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
         summary.ignored++; continue;
       }
       const followups = db.collection(prefix + "_followups");
+      // Cancel only older schedules. Replaying this same webhook must not cancel
+      // messages already inserted for the same interaction, and a delayed older
+      // worker must never cancel schedules created by a newer interaction.
       const prior = await followups.updateMany({ accountId, recipientId: senderId,
-        status: "pending", kind: { $ne: "welcome_cta" } },
+        status: "pending", kind: { $ne: "welcome_cta" },
+        $or: [
+          { interactionAt: { $lt: interactedAt } },
+          { interactionAt: { $exists: false }, interactionInboxId: { $ne: String(eventRow._id) } }
+        ] },
         { $set: { status: "cancelled", cancelledAt: now, cancelReason: "NEW_QUALIFYING_INTERACTION" } });
       summary.cancelled += prior.modifiedCount || 0;
       let scheduled = 0;
@@ -200,7 +207,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           _id: welcomeId, kind: "welcome_cta", conversationId,
           sourceInboxId: String(source._id), interactionInboxId: String(eventRow._id),
           campaignId: campaign._id, userId: campaign.userId, accountId, recipientId: senderId,
-          sequence: -1, message: campaign.settings.dmMessage,
+          sequence: -1, interactionAt: interactedAt, message: campaign.settings.dmMessage,
           buttons: Array.isArray(campaign.settings.dmButtons) ? campaign.settings.dmButtons : [],
           dueAt: now, windowExpiresAt: new Date(interactedAt.getTime() + 24 * 3600000),
           status: "pending", createdAt: now
@@ -214,7 +221,7 @@ export async function scheduleQualifyingFollowups({ env, MongoClient, limit = 20
           _id: id, conversationId, sourceInboxId: String(source._id),
           interactionInboxId: String(eventRow._id), campaignId: campaign._id,
           userId: campaign.userId, accountId, recipientId: senderId,
-          sequence: index, message: item.message, buttons: item.buttons || [], dueAt, windowExpiresAt: item.windowExpiresAt,
+          sequence: index, interactionAt: interactedAt, message: item.message, buttons: item.buttons || [], dueAt, windowExpiresAt: item.windowExpiresAt,
           status: "pending", createdAt: now
         } }, { upsert: true });
         scheduled += result.upsertedCount || 0;
@@ -271,9 +278,9 @@ export async function recoverStaleFollowupClaims({ db, prefix, now = new Date(),
   return summary;
 }
 
-// Due-message sender. A claim is consumed before Graph I/O; uncertain outcomes
-// are never retried automatically. It shares the account, subscription and quota
-// guards used by the comment executor and fails closed on missing quota baselines.
+// Due-message sender. Explicit HTTP 429 rejections are retried with bounded
+// backoff; ambiguous provider outcomes are never blindly resent. All existing
+// account, subscription, quota and ownership guards remain in force.
 export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch, limit = 5, now = new Date() }) {
   const { uri, dbName, production, prefix } = automationRuntime(env);
   // The welcome CTA's details DM is part of the already-enabled comment
