@@ -347,7 +347,8 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
         await db.collection(prefix + "_webhook_inbox").findOne({
           $and: [
             { $or: [{ kind: "message" }, { kind: "postback", "event.postback.payload": /^TRIGGERDM:FOLLOWUP:/ }] },
-            { $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" }] }
+            { $or: [{ status: "pending" }, { status: "processed" }, { status: "processing_followup" },
+              { status: "waiting_follow" }, { status: "waiting_automation" }] }
           ],
           "event.entryId": item.accountId, "event.senderId": item.recipientId,
           receivedAt: { $gt: interactionRow?.receivedAt || item.createdAt }
