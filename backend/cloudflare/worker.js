@@ -2,7 +2,7 @@ import { handleProductionAdminApi } from "./production-admin-api.js";
 import { handleProductionLegacyFollow } from "./production-legacy-follow.js";
 import { handleProductionAuthActions } from "./production-auth-actions.js";
 import { handleProductionInstagramOAuth } from "./production-instagram-oauth.js";
-import { drainProductionAutomation } from "./production-automation.js";
+import { drainProductionAutomation, shouldUseTargetedFollowPostbackDrain } from "./production-automation.js";
 import { handleProductionFinancialApi, recoverProductionBilling } from "./production-financial-api.js";
 import { handleProductionCustomerApi } from "./production-customer-api.js";
 import { referralSummary, payoutRequests } from "./staging-referrals.js";
@@ -131,7 +131,8 @@ export default {
               env.ENABLE_PRODUCTION_AUTOMATION === "true" && ctx?.waitUntil) {
             ctx.waitUntil(drainProductionAutomation({ env, MongoClient,
               runReconciliation: events.comments.length > 0,
-              postbackIds: events.comments.length === 0 ? stored.insertedPostbackIds : [] }).catch(error => {
+              postbackIds: shouldUseTargetedFollowPostbackDrain(events)
+                ? stored.insertedPostbackIds : [] }).catch(error => {
               console.error("Production automation drain unavailable", error?.name || "Error");
             }));
           }
