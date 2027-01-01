@@ -10,12 +10,7 @@ const DEFAULT_COMMENT_REPLIES = [
   "Your DM is on its way! Have a look 📩",
 ];
 
-const FOLLOWUP_STAGING_TEST_ENABLED =
-  /staging/i.test(import.meta.env.VITE_API_URL || "") &&
-  (import.meta.env.VITE_ENABLE_FOLLOWUP_TESTING === "true" ||
-    (typeof window !== "undefined" &&
-      window.location.hostname.endsWith(".pages.dev") &&
-      window.location.hostname !== "insta-automation.pages.dev"));
+const FOLLOWUP_TEST_CONTROLS_ENABLED = true;
 
 function Automations() {
   const navigate = useNavigate();
@@ -854,13 +849,13 @@ function Automations() {
                   <span style={{ display: "inline-flex", alignItems: "center", padding: "5px 10px", borderRadius: "999px", background: "#F3E8FF", color: "#7E22CE", fontSize: "11px", fontWeight: 700, letterSpacing: "0.02em" }}>UNDER CONSTRUCTION</span>
                 </div>
                 <p style={{ margin: "10px 0 14px", color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
-                  Staging verification only. Keep this disabled for real customer conversations until the feature completes testing.
+                  Testing rollout: use test Instagram accounts and test conversations only. This feature is still under construction.
                 </p>
-                {FOLLOWUP_STAGING_TEST_ENABLED ? (
+                {FOLLOWUP_TEST_CONTROLS_ENABLED ? (
                   <>
                     <label style={{ display: "flex", alignItems: "center", gap: "9px", marginBottom: "14px", color: "#374151", fontSize: "14px", fontWeight: 600 }}>
                       <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
-                      Enable follow-up DMs (staging test)
+                      Enable follow-up DMs (test)
                     </label>
                     {followUpEnabled && (
                       <div style={{ display: "grid", gap: "14px" }}>
@@ -887,12 +882,12 @@ function Automations() {
                       </div>
                     )}
                     <p style={{ margin: "12px 0 0", color: "#6B7280", fontSize: "12px", lineHeight: 1.5 }}>
-                      Timers start or reset only after a qualifying Instagram DM or the in-chat welcome CTA. Comments, URL button clicks and Follow Gate verification do not start the timer. Messages are blocked when the 24-hour messaging window expires.
+                      Test with a separate Instagram account. Timers start or reset only after a qualifying Instagram DM or the in-chat welcome CTA. Comments, URL button clicks and Follow Gate verification do not start the timer. Messages are blocked when the 24-hour messaging window expires.
                     </p>
                   </>
                 ) : (
                   <p style={{ margin: 0, color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
-                    Follow-up controls are available only in a staging website build connected to the staging API. The production interface remains locked.
+                    Follow-up test controls are currently unavailable in this build.
                   </p>
                 )}
               </section>
