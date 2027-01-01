@@ -23,3 +23,9 @@ jobs:
         run: npm test
       - name: Check Worker module imports
         run: node -e "import('./worker.js').then(() => console.log('Worker module loaded'))"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build frontend staging preview
+        working-directory: frontend
+        run: npm run build
