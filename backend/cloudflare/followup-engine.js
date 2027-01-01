@@ -59,6 +59,10 @@ export function isQualifyingFollowupPostback(event) {
 export function isRetryableWelcomeCtaOutboxStatus(status) {
   return status === "executing" || status === "awaiting_authorization";
 }
+export function followupRetryDelay(status, attempts) {
+  if (status !== 429 || !Number.isInteger(attempts) || attempts < 1 || attempts >= 3) return null;
+  return attempts === 1 ? 60000 : 300000;
+}
 export function followGateAllowsFollowup({ gate, outboxStatus }) {
   return !(gate?.gateType === "FOLLOW" && gate?.status === "enabled") ||
     outboxStatus === "completed";
@@ -490,8 +494,9 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
         const attempts = Number(send?.attemptCount) || 1;
         // Retry only an explicit HTTP 429 rejection. Network errors, timeouts,
         // 5xx and malformed responses have ambiguous outcomes and are not resent.
-        if (error?.status === 429 && attempts < 3) {
-          const nextAttemptAt = new Date(now.getTime() + (attempts === 1 ? 60000 : 300000));
+        const retryDelay = followupRetryDelay(error?.status, attempts);
+        if (retryDelay !== null) {
+          const nextAttemptAt = new Date(now.getTime() + retryDelay);
           await sends.updateOne({ _id: sendId, status: "sending" },
             { $set: { status: "retryable", nextAttemptAt, errorCode: "HTTP_429", updatedAt: now } });
           await followups.updateOne({ _id: item._id, status: "sending" },
