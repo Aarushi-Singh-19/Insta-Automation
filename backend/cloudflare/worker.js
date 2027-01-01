@@ -53,6 +53,7 @@ import { authorizeCommentActions } from "./automation-authorization.js";
 import { verifiedQuotaState } from "./quota-reconciliation.js";
 import { getInstagramFollowerStatus } from "./instagram-graph.js";
 import { confirmFollowGate } from "./follow-gate-state.js";
+import { scheduleQualifyingFollowups, deliverDueFollowups } from "./followup-engine.js";
 
 
 export default {
@@ -66,6 +67,14 @@ export default {
       if (env.ENABLE_PRODUCTION_BILLING_RECOVERY === "true") {
         ctx.waitUntil(recoverProductionBilling({ env, MongoClient }).catch(error => {
           console.error("Production billing recovery unavailable", error?.name || "Error");
+        }));
+      }
+      if (env.ENABLE_PRODUCTION_FOLLOWUP_SEND === "true") {
+        ctx.waitUntil((async () => {
+          await scheduleQualifyingFollowups({ env, MongoClient, limit: 20 });
+          await deliverDueFollowups({ env, MongoClient, limit: 5 });
+        })().catch(error => {
+          console.error("Production follow-up scheduler unavailable", error?.name || "Error");
         }));
       }
       return;
