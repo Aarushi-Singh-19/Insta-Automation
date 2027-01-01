@@ -17,6 +17,27 @@ async function measureStage(stage, run) {
   }
 }
 
+export async function runFollowupStages({ schedule, deliver, sendEnabled = true, logger = console }) {
+  const run = async (stage, operation) => {
+    try {
+      return await operation();
+    } catch (error) {
+      logger.error("Production follow-up stage failed", {
+        stage,
+        errorName: error?.name || "Error",
+        errorCode: error?.code ?? null,
+        errorMessage: String(error?.message || "UNKNOWN").slice(0, 120)
+      });
+      return { failed: true, stage };
+    }
+  };
+  const scheduling = await run("followup_scheduling", schedule);
+  const delivery = sendEnabled
+    ? await run("followup_delivery", deliver)
+    : { skipped: "disabled" };
+  return { scheduling, delivery };
+}
+
 export function shouldUseTargetedFollowPostbackDrain({ comments = [], postbacks = [] } = {}) {
   return comments.length === 0 && postbacks.length > 0 &&
     !postbacks.some(isQualifyingFollowupPostback);
@@ -44,30 +65,17 @@ export async function drainProductionAutomation({ env, MongoClient, fetchImpl = 
     }
     return { targetedPostbacks: postbackIds.length };
   }
-  // Follow-up work is deliberately isolated from the rest of the automation
-  // drain. A transient MongoDB failure while scanning new interactions must
-  // never prevent delivery of follow-ups that were already durably scheduled.
-  // Likewise, a follow-up failure must not abort comment planning or the
-  // existing welcome/Follow Gate executor.
-  const runFollowupStage = async (stage, run) => {
-    try {
-      return await measureStage(stage, run);
-    } catch (error) {
-      console.error("Production follow-up stage failed", {
-        stage,
-        errorName: error?.name || "Error",
-        errorCode: error?.code ?? null,
-        errorMessage: String(error?.message || "UNKNOWN").slice(0, 120)
-      });
-      return { failed: true, stage };
-    }
-  };
-  const followupScheduling = await runFollowupStage("followup_scheduling", () =>
-    scheduleQualifyingFollowups({ env, MongoClient, limit: 20 }));
-  const followupDelivery = env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true"
-    ? await runFollowupStage("followup_delivery", () =>
-      deliverDueFollowups({ env, MongoClient, fetchImpl, limit: 5 }))
-    : { skipped: "disabled" };
+  // Run delivery even when scanning new interactions fails: already-due
+  // follow-ups are independent durable records and should not be starved.
+  const followup = await runFollowupStages({
+    schedule: () => measureStage("followup_scheduling", () =>
+      scheduleQualifyingFollowups({ env, MongoClient, limit: 20 })),
+    deliver: () => measureStage("followup_delivery", () =>
+      deliverDueFollowups({ env, MongoClient, fetchImpl, limit: 5 })),
+    sendEnabled: env.ENABLE_PRODUCTION_INSTAGRAM_SEND === "true"
+  });
+  const followupScheduling = followup.scheduling;
+  const followupDelivery = followup.delivery;
   const reconciliation = runReconciliation
     ? await measureStage("reconciliation", () => reconcileStagingStates({ env, MongoClient }))
     : { skipped: "scheduled_only" };
