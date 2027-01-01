@@ -147,7 +147,7 @@ function Automations() {
         followGateMessage,
         welcomeMessageEnabled,
         welcomeMessage,
-        followUpEnabled: false,
+        followUpEnabled,
         welcomeCtaText,
         followUpMessages: normalizedFollowUps,
       };
@@ -846,9 +846,48 @@ function Automations() {
                   <strong style={{ fontSize: "15px", color: "#1F2937" }}>Follow-up DMs</strong>
                   <span style={{ display: "inline-flex", alignItems: "center", padding: "5px 10px", borderRadius: "999px", background: "#F3E8FF", color: "#7E22CE", fontSize: "11px", fontWeight: 700, letterSpacing: "0.02em" }}>UNDER CONSTRUCTION</span>
                 </div>
-                <p style={{ margin: "10px 0 0", color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
-                  We're working on this feature to make scheduled follow-up messages reliable. It isn't available yet, so you can't enable or configure follow-up DMs right now.
+                <p style={{ margin: "10px 0 14px", color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
+                  Staging verification only. Keep this disabled for real customer conversations until the feature completes testing.
                 </p>
+                {import.meta.env.VITE_ENABLE_FOLLOWUP_TESTING === "true" && /staging/i.test(import.meta.env.VITE_API_URL || "") ? (
+                  <>
+                    <label style={{ display: "flex", alignItems: "center", gap: "9px", marginBottom: "14px", color: "#374151", fontSize: "14px", fontWeight: 600 }}>
+                      <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
+                      Enable follow-up DMs (staging test)
+                    </label>
+                    {followUpEnabled && (
+                      <div style={{ display: "grid", gap: "14px" }}>
+                        {followUpMessages.map((item, index) => (
+                          <div key={item.id || index} style={{ padding: "14px", border: "1px solid #E9D5FF", borderRadius: "11px", background: "#FFFFFF" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+                              <strong style={{ fontSize: "14px", color: "#1F2937" }}>Follow-up {index + 1}</strong>
+                              {followUpMessages.length > 1 && (
+                                <button type="button" onClick={() => setFollowUpMessages((items) => items.filter((_, i) => i !== index))} style={{ border: "none", background: "transparent", color: "#DC2626", cursor: "pointer", fontSize: "13px" }}>Remove</button>
+                              )}
+                            </div>
+                            <label style={{ display: "block", marginBottom: "6px", color: "#4B5563", fontSize: "12px", fontWeight: 600 }}>Delay after the qualifying interaction (minutes)</label>
+                            <input type="number" min="1" max="1439" step="1" value={item.delayMinutes} onChange={(e) => setFollowUpMessages((items) => items.map((entry, i) => i === index ? { ...entry, delayMinutes: e.target.value === "" ? "" : Number(e.target.value) } : entry))} style={{ width: "100%", padding: "11px 12px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box", fontSize: "14px", marginBottom: "10px" }} />
+                            <label style={{ display: "block", marginBottom: "6px", color: "#4B5563", fontSize: "12px", fontWeight: 600 }}>Message</label>
+                            <textarea value={item.message} maxLength={1000} onChange={(e) => setFollowUpMessages((items) => items.map((entry, i) => i === index ? { ...entry, message: e.target.value } : entry))} placeholder="Write your follow-up message..." style={{ width: "100%", minHeight: "90px", padding: "12px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box", fontSize: "14px", resize: "vertical" }} />
+                            <div style={{ textAlign: "right", color: "#9CA3AF", fontSize: "11px", marginTop: "4px" }}>{item.message.length}/1000 characters</div>
+                          </div>
+                        ))}
+                        {followUpMessages.length < 5 && (
+                          <button type="button" onClick={() => setFollowUpMessages((items) => [...items, { id: Date.now(), delayMinutes: Math.min(Number(items[items.length - 1]?.delayMinutes || 0) + 30, 1439), message: "", buttons: [] }])} style={{ width: "100%", padding: "12px 14px", border: "1px dashed #C4B5FD", borderRadius: "10px", background: "#FFFFFF", color: "#7C3AED", cursor: "pointer", fontSize: "14px", fontWeight: 600 }}>
+                            + Add follow-up ({followUpMessages.length}/5)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <p style={{ margin: "12px 0 0", color: "#6B7280", fontSize: "12px", lineHeight: 1.5 }}>
+                      Timers start or reset only after a qualifying Instagram DM or the in-chat welcome CTA. Comments, URL button clicks and Follow Gate verification do not start the timer. Messages are blocked when the 24-hour messaging window expires.
+                    </p>
+                  </>
+                ) : (
+                  <p style={{ margin: 0, color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
+                    Follow-up controls are available only in a staging website build connected to the staging API. The production interface remains locked.
+                  </p>
+                )}
               </section>
 
 
