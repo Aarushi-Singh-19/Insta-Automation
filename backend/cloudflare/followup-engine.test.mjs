@@ -94,7 +94,6 @@ test("production welcome CTA delivery does not require the timed-followup featur
       ENABLE_PRODUCTION_AUTOMATION: "true",
       ENABLE_PRODUCTION_EXCLUSIVE_SEND_OWNERSHIP: "true",
       ENABLE_PRODUCTION_INSTAGRAM_SEND: "true",
-      ENABLE_PRODUCTION_FOLLOWUP_SEND: "false",
       MONGODB_PRODUCTION_DB: "automationDB",
       MONGODB_PRODUCTION_URI: "mongodb://user:password@localhost/automationDB"
     },
@@ -102,7 +101,7 @@ test("production welcome CTA delivery does not require the timed-followup featur
     fetchImpl: async () => { throw new Error("no due item should be sent"); }
   });
   assert.equal(result.inspected, 0);
-  assert.deepEqual(dueFilter.kind, "welcome_cta");
+  assert.equal(dueFilter.kind, undefined);
   assert.equal(dueFilter.status, "pending");
 });
 

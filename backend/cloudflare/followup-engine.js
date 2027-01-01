@@ -291,8 +291,11 @@ export async function deliverDueFollowups({ env, MongoClient, fetchImpl = fetch,
   // automation flow, not an optional timed follow-up. Keep timed sequences
   // behind their own flag, but allow CTA replies under the existing Instagram
   // send gate. Staging remains fully opt-in and account-scoped.
+  // Production timed follow-ups are controlled per campaign by
+  // settings.followUpEnabled; do not require a separate Worker variable.
+  // Staging remains explicitly opt-in.
   const timedFollowupsEnabled = production
-    ? env.ENABLE_PRODUCTION_FOLLOWUP_SEND === "true"
+    ? true
     : env.ENABLE_STAGING_BACKGROUND_SEND === "true";
   if (production) {
     if (env.ENABLE_PRODUCTION_INSTAGRAM_SEND !== "true") return { skipped: "disabled" };
