@@ -75,8 +75,14 @@ test("production welcome CTA delivery does not require the timed-followup featur
     db(name) {
       assert.equal(name, "automationDB");
       return { collection(collectionName) {
-        assert.equal(collectionName, "cloudflare_production_followups");
-        return { async findOneAndUpdate(filter) { dueFilter = filter; return null; } };
+        if (collectionName === "cloudflare_production_followups") return {
+          find() { return { sort() { return this; }, limit() { return this; }, async toArray() { return []; } }; },
+          async findOneAndUpdate(filter) { dueFilter = filter; return null; }
+        };
+        if (collectionName === "cloudflare_production_action_sends") return {
+          async findOne() { return null; }
+        };
+        throw new Error("unexpected collection: " + collectionName);
       } };
     }
     async close() {}
