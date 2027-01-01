@@ -147,7 +147,7 @@ function Automations() {
         commentReplyMessage: normalizedCommentReplies[0] || "",
         followGate,
         followGateMessage,
-        welcomeMessageEnabled,
+        welcomeMessageEnabled: followUpEnabled || welcomeMessageEnabled,
         welcomeMessage,
         followUpEnabled,
         welcomeCtaText,
@@ -283,7 +283,7 @@ function Automations() {
 
     setFollowGate(automation.followGate);
     setFollowGateMessage(automation.followGateMessage || "Please follow our profile to unlock your DM! 💖");
-    setWelcomeMessageEnabled(automation.welcomeMessageEnabled === true);
+    setWelcomeMessageEnabled(automation.followUpEnabled === true || automation.welcomeMessageEnabled === true);
     setWelcomeMessage(automation.welcomeMessage || "Hey!\n\nThanks for your interest. Happy to send this across 😊\n\nClick below and I’ll share the link in a sec ✨");
     setFollowUpEnabled(automation.followUpEnabled === true);
     setWelcomeCtaText(automation.welcomeCtaText || "Send me the details");
@@ -766,7 +766,7 @@ function Automations() {
               <h3>3. Welcome DM</h3>
               <section style={{ margin: "0 0 20px", padding: "18px", border: "1px solid #E5E7EB", borderRadius: "14px", background: "#FAFAFF" }}>
                 <label style={{ display: "flex", alignItems: "center", gap: "10px", fontWeight: 700, color: "#1F2937" }}>
-                  <input type="checkbox" checked={welcomeMessageEnabled} onChange={(e) => setWelcomeMessageEnabled(e.target.checked)} />
+                  <input type="checkbox" checked={welcomeMessageEnabled || followUpEnabled} disabled={followUpEnabled} onChange={(e) => setWelcomeMessageEnabled(e.target.checked)} />
                   Enable welcome DM
                 </label>
                 <p style={{ margin: "8px 0 12px", color: "#6B7280", fontSize: "13px" }}>Send a friendly first message before the main DM. Customise it and invite the commenter to reply.</p>
@@ -774,7 +774,7 @@ function Automations() {
                   <textarea value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} maxLength={1000} placeholder="Write your welcome message..." style={{ width: "100%", minHeight: "105px", padding: "12px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
                   <label style={{ display: "block", margin: "12px 0 6px", fontSize: "12px", fontWeight: 700 }}>REPLY BUTTON TEXT</label>
                   <input value={welcomeCtaText} onChange={(e) => setWelcomeCtaText(e.target.value.slice(0, 20))} maxLength={20} placeholder="Send me the details" style={{ width: "100%", padding: "11px", border: "1px solid #D1D5DB", borderRadius: "9px", boxSizing: "border-box" }} />
-                  {followUpEnabled && <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#6B7280" }}>Follow-ups require the welcome reply button and automatically keep this step enabled.</p>}
+                  {followUpEnabled && <p style={{ margin: "8px 0 0", fontSize: "12px", color: "#6B7280" }}>Follow-up DMs automatically enable Welcome DM. Recipients start the follow-up sequence only after they tap the in-chat reply button.</p>}
                 </>}
               </section>
 
@@ -849,12 +849,12 @@ function Automations() {
                   <span style={{ display: "inline-flex", alignItems: "center", padding: "5px 10px", borderRadius: "999px", background: "#F3E8FF", color: "#7E22CE", fontSize: "11px", fontWeight: 700, letterSpacing: "0.02em" }}>UNDER CONSTRUCTION</span>
                 </div>
                 <p style={{ margin: "10px 0 14px", color: "#6B7280", fontSize: "13px", lineHeight: 1.5 }}>
-                  Testing rollout: use test Instagram accounts and test conversations only. This feature is still under construction.
+                  Testing rollout: use test Instagram accounts and test conversations only. Enabling follow-ups also enables Welcome DM so recipients can opt in by tapping its in-chat reply button. This feature is still under construction.
                 </p>
                 {FOLLOWUP_TEST_CONTROLS_ENABLED ? (
                   <>
                     <label style={{ display: "flex", alignItems: "center", gap: "9px", marginBottom: "14px", color: "#374151", fontSize: "14px", fontWeight: 600 }}>
-                      <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
+                      <input type="checkbox" checked={followUpEnabled} onChange={(e) => { const enabled = e.target.checked; setFollowUpEnabled(enabled); if (enabled) setWelcomeMessageEnabled(true); }} />
                       Enable follow-up DMs (test)
                     </label>
                     {followUpEnabled && (
